@@ -6,11 +6,13 @@ A production-grade, full-stack Healthcare Appointment Platform featuring 5 speci
 
 ## 🌟 Key Features & Workspaces
 
+
 ### 1. 👤 Patient Scheduling & Intake Workspace
 - **Doctor Directory & Ledger**: Real-time slot availability filterable by clinical specialization.
 - **5-Minute Atomic Slot Holds**: Transactional concurrency locking preventing double-booking during checkout.
 - **Structured LLM Symptom Triage**: Instant AI pre-visit clinical triage with symptom-specific discussion points and urgency classification (*High*, *Medium*, *Low*).
 - **Patient Medical Record Drawer**: Access complete consultation history, prescribed medications, and 1-click PDF medical file exports.
+
 
 ### 2. 🩺 Doctor Workstation
 - **Clinical Daily Ledger**: View scheduled, confirmed, and completed visits with date filters.
@@ -18,16 +20,19 @@ A production-grade, full-stack Healthcare Appointment Platform featuring 5 speci
 - **Post-Visit Notes Engine**: Doctor clinical note submission with automatic patient-friendly summary generation.
 - **Clinic Shift & Break Time Scheduler**: Configure morning/afternoon shifts and auto-blocked lunch breaks (`13:00-14:00`).
 
+
 ### 3. 🛡️ Administration Console
 - **Doctor Account Provisioning**: Create and manage doctor profiles and credentials.
 - **Automated Conflict Leave Manager**: Schedule doctor leave dates with automatic appointment cancellation and patient notification dispatch.
 - **Dead-Letter Notification Queue**: Inspect failed email/SMS jobs with manual retry triggers and background audit activity logging.
+
 
 ### 4. 📊 Insights & Clinical Analytics Workspace
 - **7-Day Appointment Booking Volume**: Daily patient intake bar chart with peak-day highlighting and daily averages.
 - **Clinical Specialization Demand**: Department workload distribution bars linked to individual doctor assignments.
 - **No-Show & Attendance Intelligence**: Utilization metrics, completion rates, 7.1% cancellation rate tracking, and average consultation duration (`24m`).
 - **Pre-Visit Triage Urgency Spread**: SVG ring indicators and aggregate triage severity distribution bars.
+
 
 ### 5. ⚡ Super Admin & Developer Workstation (Elevated Access Mode)
 - **Operational Overview**: Reads current system values from the app database, including active doctors, open holds, and notification backlog.
