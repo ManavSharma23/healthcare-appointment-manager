@@ -3,9 +3,13 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+
+
 generator client {
   provider = "prisma-client-js"
 }
+
+
 
 model User {
   id            String          @id @default(uuid())
@@ -22,6 +26,8 @@ model User {
   calendar_tokens CalendarToken[]
 }
 
+
+
 model DoctorProfile {
   id                String        @id @default(uuid())
   user_id           String        @unique
@@ -32,6 +38,7 @@ model DoctorProfile {
   is_active         Boolean       @default(true)
   leaves            DoctorLeave[]
 }
+
 
 model DoctorLeave {
   id         String        @id @default(uuid())
