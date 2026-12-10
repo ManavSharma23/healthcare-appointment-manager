@@ -7,6 +7,7 @@ A production-grade, full-stack Healthcare Appointment Platform featuring 5 speci
 ## 🌟 Key Features & Workspaces
 
 
+
 ### 1. 👤 Patient Scheduling & Intake Workspace
 - **Doctor Directory & Ledger**: Real-time slot availability filterable by clinical specialization.
 - **5-Minute Atomic Slot Holds**: Transactional concurrency locking preventing double-booking during checkout.
