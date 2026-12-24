@@ -8357,3 +8357,126 @@ button:disabled[title] {
     animation: none !important;
   }
 }
+
+/* ============================================================================
+   App Navigation Upgrades (Floating Pill, Collapsing Title, Push Drawer, Icons)
+   ============================================================================ */
+
+/* 1. Collapsing sticky title & shrinks on scroll */
+.app-sticky-bar {
+  position: sticky;
+  top: 0;
+  z-index: 35;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.75rem 1.5rem;
+  background: var(--bg);
+  border-bottom: 1px solid transparent;
+  transition:
+    padding 200ms ease,
+    border-color 200ms ease,
+    backdrop-filter 200ms ease;
+}
+
+.app-sticky-title {
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--text);
+  transition: font-size 200ms ease;
+}
+
+.app-sticky-hint {
+  font-size: 0.74rem;
+}
+
+.app-sticky-bar.is-scrolled {
+  padding: 0.45rem 1.5rem;
+  border-bottom-color: var(--border);
+  backdrop-filter: blur(10px);
+}
+
+.app-sticky-bar.is-scrolled .app-sticky-title {
+  font-size: 0.9rem;
+}
+
+.mobile-topbar.is-scrolled {
+  padding-top: 0.45rem;
+  padding-bottom: 0.45rem;
+}
+
+/* 2. Animated sidebar & bottom-nav icons */
+.nav-btn svg,
+.mobile-bottom-btn svg {
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.nav-btn:hover svg,
+.nav-btn.active svg,
+.mobile-bottom-btn.active svg {
+  transform: scale(1.14);
+}
+
+/* 3. Push-over drawer on mobile & grows-into-menu */
+.app-main {
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (max-width: 900px) {
+  .app-shell.drawer-pushed .app-main {
+    transform: translateX(250px);
+  }
+
+  .sidebar {
+    transform-origin: top left;
+    transition:
+      transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 200ms ease;
+  }
+
+  .sidebar.open {
+    transform: scale(1);
+  }
+
+  /* 4. Floating Pill mobile bottom navigation + Search at bottom */
+  .mobile-bottom-nav {
+    position: fixed;
+    bottom: 12px;
+    left: 12px;
+    right: 12px;
+    border-radius: 999px;
+    background: rgba(7, 41, 37, 0.92);
+    backdrop-filter: blur(14px);
+    border: 1px solid rgba(110, 231, 183, 0.25);
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.32);
+    padding: 0.35rem 0.65rem;
+    z-index: 65;
+  }
+
+  .mobile-bottom-btn {
+    color: rgba(226, 232, 240, 0.8);
+  }
+
+  .mobile-bottom-btn.active {
+    color: #34d399;
+  }
+
+  .mobile-bottom-search {
+    color: #6ee7b7;
+  }
+
+  .app-sticky-hint {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-sticky-bar,
+  .app-sticky-title,
+  .nav-btn svg,
+  .mobile-bottom-btn svg,
+  .app-main,
+  .sidebar {
+    transition: none !important;
+  }
+}

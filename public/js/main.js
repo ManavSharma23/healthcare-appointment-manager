@@ -42,7 +42,9 @@ function getInitials(name) {
 function toggleMobileSidebar(open) {
   const sidebar = document.getElementById('sidebar');
   const toggleBtn = document.getElementById('menuToggleBtn');
+  const shell = document.getElementById('appShell');
   if (sidebar) sidebar.classList.toggle('open', open);
+  if (shell) shell.classList.toggle('drawer-pushed', Boolean(open));
   if (toggleBtn) toggleBtn.setAttribute('aria-expanded', String(Boolean(open)));
 }
 
@@ -414,6 +416,18 @@ function renderAppShell(initialTab) {
       b.addEventListener('click', () => activateTab(t.id));
       bottomNav.appendChild(b);
     });
+    const searchBottomBtn = document.createElement('button');
+    searchBottomBtn.type = 'button';
+    searchBottomBtn.id = 'mobileBottomSearchBtn';
+    searchBottomBtn.className = 'mobile-bottom-btn mobile-bottom-search';
+    searchBottomBtn.setAttribute('aria-label', 'Quick search');
+    const sIcon = document.createElement('span');
+    sIcon.textContent = '⌘';
+    const sTxt = document.createElement('span');
+    sTxt.textContent = 'Search';
+    searchBottomBtn.append(sIcon, sTxt);
+    searchBottomBtn.addEventListener('click', openQuickSearch);
+    bottomNav.appendChild(searchBottomBtn);
   }
 
   refreshNotificationBell();
@@ -699,3 +713,108 @@ async function init() {
 }
 
 init();
+
+// App Navigation Enhancements: scroll shrink/collapsing title, swipe tabs, swipe back, hold shortcut
+const appTabHistory = [];
+
+(function initAppNavigationEnhancements() {
+  const stickyBar = document.getElementById('appStickyBar');
+  const mobileTop = document.querySelector('.mobile-topbar');
+  const workspaceRoot = document.getElementById('workspaceRoot');
+
+  // 1. Shrinks on scroll + collapsing title
+  window.addEventListener(
+    'scroll',
+    () => {
+      const scrolled = (window.scrollY || document.documentElement.scrollTop || 0) > 24;
+      stickyBar?.classList.toggle('is-scrolled', scrolled);
+      mobileTop?.classList.toggle('is-scrolled', scrolled);
+    },
+    { passive: true }
+  );
+
+  // Sync collapsing title when nav buttons update
+  const titleObserver = new MutationObserver(() => {
+    const activeBtn = document.querySelector('#navLinks button.active');
+    const titleEl = document.getElementById('appStickyTitle');
+    if (activeBtn && titleEl) {
+      titleEl.textContent = activeBtn.textContent?.trim() || 'Workspace';
+    }
+    if (currentTab && appTabHistory[appTabHistory.length - 1] !== currentTab) {
+      appTabHistory.push(currentTab);
+      if (appTabHistory.length > 15) appTabHistory.shift();
+    }
+  });
+  const navLinks = document.getElementById('navLinks');
+  if (navLinks) {
+    titleObserver.observe(navLinks, {
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['class'],
+    });
+  }
+
+  // 2. Swipe between tabs + Swipe back anywhere (left-edge right-swipe)
+  if (workspaceRoot) {
+    let sx = 0;
+    let sy = 0;
+    let tracking = false;
+
+    workspaceRoot.addEventListener('pointerdown', (e) => {
+      if (e.target.closest('input, textarea, select, button, a, .table-wrap')) return;
+      sx = e.clientX;
+      sy = e.clientY;
+      tracking = true;
+    });
+
+    workspaceRoot.addEventListener('pointerup', (e) => {
+      if (!tracking) return;
+      tracking = false;
+      const dx = e.clientX - sx;
+      const dy = e.clientY - sy;
+      if (Math.abs(dx) < 85 || Math.abs(dx) < Math.abs(dy) * 1.6) return;
+
+      // Left-edge swipe back anywhere
+      if (sx < 44 && dx > 85) {
+        if (appTabHistory.length > 1) {
+          appTabHistory.pop();
+          const prev = appTabHistory[appTabHistory.length - 1];
+          if (prev) activateTab(prev);
+        } else {
+          window.location.href = '/';
+        }
+        return;
+      }
+
+      // Swipe between role tabs
+      const { user } = getAuthState();
+      if (!user) return;
+      const tabs = getAllowedTabs(user.role);
+      const curIdx = tabs.findIndex((t) => t.id === currentTab);
+      if (curIdx < 0) return;
+      if (dx < 0 && curIdx < tabs.length - 1) {
+        activateTab(tabs[curIdx + 1].id);
+      } else if (dx > 0 && curIdx > 0) {
+        activateTab(tabs[curIdx - 1].id);
+      }
+    });
+  }
+
+  // 3. Hold for shortcut (long-press ~480ms on nav/search/menu opens shortcuts)
+  let holdTimer = null;
+  document.addEventListener('pointerdown', (e) => {
+    const target = e.target.closest('#cmdKBtn, #menuToggleBtn, .nav-btn');
+    if (!target) return;
+    holdTimer = window.setTimeout(() => {
+      document.getElementById('shortcutsBtn')?.click();
+    }, 480);
+  });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach((evt) => {
+    document.addEventListener(evt, () => {
+      if (holdTimer) {
+        window.clearTimeout(holdTimer);
+        holdTimer = null;
+      }
+    });
+  });
+})();
