@@ -38,40 +38,64 @@
   <body class="landing-body">
     <a href="#mainContent" class="skip-link">Skip to main content</a>
 
-    <header class="site-header landing-header">
-      <div class="container header-inner">
-        <a href="/" class="brand brand-light" data-nav-link>
-          <img src="/favicon.svg" alt="PulseCare logo" width="28" height="28" />
-          <span>PulseCare</span>
-        </a>
+    <header id="siteNavbar" class="site-header landing-header">
+      <div class="navbar-pill-shell">
+        <div class="header-inner">
+          <a href="/" class="brand-heartbeat" data-nav-link>
+            <span class="brand-logo-box" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24">
+                <polyline
+                  class="heartbeat-path draw-active"
+                  points="2 12 6 12 9 5 13 19 16 12 22 12"
+                />
+              </svg>
+            </span>
+            <span>PulseCare</span>
+          </a>
 
-        <nav aria-label="Primary navigation" class="header-nav desktop-nav">
-          <a href="/features" data-nav-link>Features</a>
-          <a href="/lab" data-nav-link>Live Lab</a>
-          <a href="/architecture" data-nav-link>Architecture</a>
-          <a href="/security" data-nav-link>Security</a>
-          <a href="/design" data-nav-link>Design</a>
-          <a href="/docs">API Docs</a>
-          <button id="themeToggleBtn" type="button" class="btn btn-ghost-light btn-sm">
-            Dark mode
-          </button>
-          <a href="/app?role=patient" data-launch-role="patient" class="btn btn-emerald btn-sm"
-            >Open app</a
+          <nav aria-label="Primary navigation" class="header-nav desktop-nav">
+            <div class="desktop-nav-links">
+              <span id="navHoverPill" class="nav-hover-pill" aria-hidden="true"></span>
+              <a href="/features" data-nav-link>Features</a>
+              <a href="/lab" data-nav-link>Live Lab</a>
+              <a href="/architecture" data-nav-link>Architecture</a>
+              <a href="/security" data-nav-link>Security</a>
+              <a href="/design" data-nav-link>Design</a>
+              <a href="/docs">API Docs</a>
+            </div>
+            <button
+              id="themeToggleBtn"
+              type="button"
+              class="theme-switch-btn"
+              aria-label="Toggle dark mode"
+              aria-pressed="false"
+            >
+              <span class="theme-switch-knob" aria-hidden="true"></span>
+              <span class="theme-switch-icon" aria-hidden="true">☀</span>
+              <span class="theme-switch-icon" aria-hidden="true">☾</span>
+            </button>
+            <a
+              href="/app?role=patient"
+              data-launch-role="patient"
+              class="btn btn-emerald btn-sm btn-open-app-sweep"
+            >
+              <span>Open app</span>
+              <span class="open-arrow" aria-hidden="true">→</span>
+            </a>
+          </nav>
+
+          <button
+            id="mobileMenuBtn"
+            type="button"
+            class="mobile-menu-btn"
+            aria-label="Toggle navigation menu"
+            aria-expanded="false"
+            aria-controls="mobileNavDrawer"
           >
-        </nav>
-
-        <button
-          id="mobileMenuBtn"
-          type="button"
-          class="mobile-menu-btn"
-          aria-label="Toggle navigation menu"
-          aria-expanded="false"
-          aria-controls="mobileNavDrawer"
-        >
-          <span></span>
-          <span></span>
-          <span></span>
-        </button>
+            <span></span><span></span><span></span>
+          </button>
+        </div>
+        <div id="navScrollProgress" class="nav-scroll-progress" aria-hidden="true"></div>
       </div>
 
       <nav id="mobileNavDrawer" class="mobile-nav-drawer hidden" aria-label="Mobile navigation">
@@ -86,7 +110,7 @@
             Dark mode
           </button>
           <a href="/app?role=patient" data-launch-role="patient" class="btn btn-emerald btn-sm"
-            >Open app</a
+            >Open app →</a
           >
         </div>
       </nav>
@@ -102,8 +126,10 @@
             </div>
 
             <h1 class="landing-h1">
-              Concurrency-safe clinical <span class="text-emerald-accent">scheduling</span> &amp;
-              operations.
+              <span class="hero-line-rise">Concurrency-safe</span>
+              <span class="hero-line-rise hero-line-rise-2"
+                >clinical <span class="text-emerald-accent">scheduling.</span></span
+              >
             </h1>
 
             <p class="landing-lead">
@@ -115,9 +141,11 @@
               <a
                 href="/app?role=patient"
                 data-launch-role="patient"
-                class="btn btn-emerald hero-launch-btn"
+                class="btn btn-emerald hero-launch-btn btn-open-app-sweep"
               >
-                <span class="btn-label">Launch Patient Demo →</span>
+                <span class="btn-label"
+                  >Launch Patient Demo <span class="open-arrow" aria-hidden="true">→</span></span
+                >
                 <span class="btn-spinner" aria-hidden="true"></span>
               </a>
               <a
@@ -136,14 +164,7 @@
                 <span class="btn-label">Admin</span>
                 <span class="btn-spinner" aria-hidden="true"></span>
               </a>
-              <a
-                href="https://github.com/ManavSharma23/healthcare-appointment-manager"
-                class="btn btn-ghost-light"
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                GitHub
-              </a>
+              <a href="/lab" data-nav-link class="btn btn-ghost-light"> Try Live Lab </a>
             </div>
 
             <p class="landing-disclaimer">
@@ -152,23 +173,50 @@
             </p>
           </div>
 
-          <div class="landing-hero-preview-col">
-            <div id="heroPreviewWindow" class="browser-frame" data-active-role="patient">
-              <div class="browser-frame-bar">
-                <div class="browser-dots" aria-hidden="true">
-                  <span class="dot-red"></span>
-                  <span class="dot-amber"></span>
-                  <span class="dot-green"></span>
-                </div>
-                <div class="browser-url-pill">pulsecare.demo/app?role=patient</div>
+          <!-- Interactive Floating & Tilting Booking Card -->
+          <div class="landing-hero-preview-col hero-booking-card-wrap">
+            <div
+              id="heroPreviewWindow"
+              class="hero-booking-card is-floating"
+              data-active-role="patient"
+            >
+              <div class="hero-booking-card-head">
+                <strong>Pick a time</strong>
+                <button
+                  id="heroFloatToggleBtn"
+                  type="button"
+                  class="hero-float-toggle"
+                  aria-pressed="false"
+                >
+                  Pause float
+                </button>
               </div>
-              <div class="browser-frame-viewport">
-                <img
-                  id="heroPreviewImg"
-                  src="/assets/screenshots/patient.png"
-                  alt="Live screenshot of PulseCare Patient Scheduling workspace"
-                  loading="eager"
-                />
+
+              <div class="hero-slot-grid" role="group" aria-label="Interactive demo time slots">
+                <button type="button" class="hero-slot-btn" data-slot-time="10:00">10:00</button>
+                <button type="button" class="hero-slot-btn" data-slot-time="10:30">10:30</button>
+                <button
+                  type="button"
+                  class="hero-slot-btn selected"
+                  data-slot-time="11:30"
+                  aria-pressed="true"
+                >
+                  11:30
+                </button>
+                <button type="button" class="hero-slot-btn" data-slot-time="12:00">12:00</button>
+                <button type="button" class="hero-slot-btn" data-slot-time="12:30">12:30</button>
+                <button type="button" class="hero-slot-btn" data-slot-time="14:30">14:30</button>
+              </div>
+
+              <div id="heroHoldBanner" class="hero-hold-banner" role="status" aria-live="polite">
+                <svg class="hero-check-svg" viewBox="0 0 24 24" aria-hidden="true">
+                  <polyline
+                    id="heroCheckPath"
+                    class="hero-check-path draw-check"
+                    points="4 12 9.5 17.5 20 6.5"
+                  />
+                </svg>
+                <span id="heroHoldText">Slot held for 01:05</span>
               </div>
             </div>
           </div>
@@ -334,8 +382,12 @@
     <footer class="site-footer landing-footer">
       <div class="container landing-footer-inner">
         <div class="footer-brand-col">
-          <a href="/" class="brand brand-light" data-nav-link>
-            <img src="/favicon.svg" alt="PulseCare logo" width="24" height="24" />
+          <a href="/" class="brand-heartbeat" data-nav-link>
+            <span class="brand-logo-box" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24">
+                <polyline class="heartbeat-path" points="2 12 6 12 9 5 13 19 16 12 22 12" />
+              </svg>
+            </span>
             <span>PulseCare</span>
           </a>
           <p class="footer-note">
@@ -365,6 +417,7 @@
     </footer>
 
     <div id="zoomTransitionLayer" class="zoom-transition-layer hidden" aria-hidden="true"></div>
+    <script type="module" src="/js/navbar.js"></script>
     <script type="module" src="/js/landing.js"></script>
   </body>
 </html>

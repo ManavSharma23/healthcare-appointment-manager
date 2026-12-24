@@ -1,37 +1,7 @@
-import { initThemeToggle, showModal, showToast } from './dom.js';
+import { showModal, showToast } from './dom.js';
 import { createIcon } from './icons.js';
 
-initThemeToggle('themeToggleBtn');
-
-// Mobile menu sync
-const menuBtn = document.getElementById('mobileMenuBtn');
-const drawer = document.getElementById('mobileNavDrawer');
-const mobileThemeBtn = document.getElementById('mobileThemeToggleBtn');
-const desktopThemeBtn = document.getElementById('themeToggleBtn');
-
-if (mobileThemeBtn && desktopThemeBtn) {
-  const syncLabel = () => {
-    mobileThemeBtn.textContent = desktopThemeBtn.textContent;
-  };
-  syncLabel();
-  mobileThemeBtn.addEventListener('click', () => {
-    desktopThemeBtn.click();
-    syncLabel();
-  });
-}
-
-if (menuBtn && drawer) {
-  menuBtn.addEventListener('click', () => {
-    const isHidden = drawer.classList.toggle('hidden');
-    menuBtn.setAttribute('aria-expanded', String(!isHidden));
-  });
-  drawer.querySelectorAll('a').forEach((a) => {
-    a.addEventListener('click', () => {
-      drawer.classList.add('hidden');
-      menuBtn.setAttribute('aria-expanded', 'false');
-    });
-  });
-}
+// Theme switch and mobile drawer are managed by /js/navbar.js
 
 // Click-to-copy color tokens / hex codes
 document.querySelectorAll('.copy-token-btn').forEach((btn) => {

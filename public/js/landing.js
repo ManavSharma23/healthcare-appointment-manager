@@ -1,6 +1,4 @@
-import { initThemeToggle } from './dom.js';
-
-initThemeToggle('themeToggleBtn');
+// Theme toggle & mobile menu are managed by /js/navbar.js
 
 const prefersReducedMotion = () =>
   window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -32,37 +30,7 @@ const ROLE_ASSETS = {
   },
 };
 
-// Sync mobile theme button with main theme
-function initMobileMenu() {
-  const menuBtn = document.getElementById('mobileMenuBtn');
-  const drawer = document.getElementById('mobileNavDrawer');
-  const mobileThemeBtn = document.getElementById('mobileThemeToggleBtn');
-  const desktopThemeBtn = document.getElementById('themeToggleBtn');
-
-  if (mobileThemeBtn && desktopThemeBtn) {
-    const syncLabel = () => {
-      mobileThemeBtn.textContent = desktopThemeBtn.textContent;
-    };
-    syncLabel();
-    mobileThemeBtn.addEventListener('click', () => {
-      desktopThemeBtn.click();
-      syncLabel();
-    });
-  }
-
-  if (!menuBtn || !drawer) return;
-  menuBtn.addEventListener('click', () => {
-    const isHidden = drawer.classList.toggle('hidden');
-    menuBtn.setAttribute('aria-expanded', String(!isHidden));
-  });
-
-  drawer.querySelectorAll('a').forEach((link) => {
-    link.addEventListener('click', () => {
-      drawer.classList.add('hidden');
-      menuBtn.setAttribute('aria-expanded', 'false');
-    });
-  });
-}
+// Mobile menu handled by /js/navbar.js
 
 // Hydrate live /config/public status pill
 async function hydrateStatusPill() {
@@ -566,7 +534,7 @@ function initCopyButtons() {
   });
 }
 
-initMobileMenu();
+// Navbar initialized by /js/navbar.js
 hydrateStatusPill();
 initHeroAndZoomTransitions();
 initBookingLoop();
@@ -597,3 +565,98 @@ function initNavTransitions() {
 }
 
 initNavTransitions();
+
+// Interactive Hero Booking Card (float + cursor tilt + slot pop + ticking hold timer)
+function initHeroBookingCard() {
+  const card = document.getElementById('heroPreviewWindow');
+  if (!card || !card.classList.contains('hero-booking-card')) return;
+
+  const floatToggleBtn = document.getElementById('heroFloatToggleBtn');
+  const slots = Array.from(card.querySelectorAll('.hero-slot-btn'));
+  const holdBanner = document.getElementById('heroHoldBanner');
+  const holdText = document.getElementById('heroHoldText');
+  const checkPath = document.getElementById('heroCheckPath');
+
+  let floatingEnabled = !prefersReducedMotion();
+  let secondsLeft = 65; // 01:05 so visitors see emerald -> amber transition at 00:59!
+
+  // Stop gentle floating automatically after 6 seconds so the page feels calm
+  let autoStopTimer = window.setTimeout(() => {
+    floatingEnabled = false;
+    card.classList.remove('is-floating');
+    if (floatToggleBtn) {
+      floatToggleBtn.textContent = 'Float card';
+      floatToggleBtn.setAttribute('aria-pressed', 'true');
+    }
+  }, 6000);
+
+  if (floatToggleBtn) {
+    floatToggleBtn.addEventListener('click', () => {
+      window.clearTimeout(autoStopTimer);
+      floatingEnabled = !floatingEnabled;
+      card.classList.toggle('is-floating', floatingEnabled && !prefersReducedMotion());
+      floatToggleBtn.textContent = floatingEnabled ? 'Pause float' : 'Float card';
+      floatToggleBtn.setAttribute('aria-pressed', String(!floatingEnabled));
+    });
+  }
+
+  // Slight cursor tilt (< 250ms transition)
+  card.addEventListener('mousemove', (e) => {
+    if (prefersReducedMotion()) return;
+    const rect = card.getBoundingClientRect();
+    const cx = (e.clientX - rect.left) / rect.width - 0.5;
+    const cy = (e.clientY - rect.top) / rect.height - 0.5;
+    const rx = (-cy * 6).toFixed(2);
+    const ry = (cx * 6).toFixed(2);
+    card.classList.remove('is-floating');
+    card.style.transform = `rotateX(${rx}deg) rotateY(${ry}deg)`;
+  });
+
+  card.addEventListener('mouseleave', () => {
+    card.style.transform = '';
+    if (floatingEnabled && !prefersReducedMotion()) {
+      card.classList.add('is-floating');
+    }
+  });
+
+  const renderTimer = () => {
+    if (!holdText || !holdBanner) return;
+    const mins = String(Math.floor(secondsLeft / 60)).padStart(2, '0');
+    const secs = String(secondsLeft % 60).padStart(2, '0');
+    holdText.textContent = `Slot held for ${mins}:${secs}`;
+    holdBanner.classList.toggle('is-amber', secondsLeft < 60);
+  };
+
+  renderTimer();
+  const countdown = window.setInterval(() => {
+    secondsLeft = secondsLeft > 1 ? secondsLeft - 1 : 65;
+    renderTimer();
+  }, 1000);
+
+  slots.forEach((slotBtn) => {
+    slotBtn.addEventListener('click', () => {
+      slots.forEach((s) => {
+        s.classList.remove('selected', 'pop-ring');
+        s.setAttribute('aria-pressed', 'false');
+      });
+      slotBtn.classList.add('selected', 'pop-ring');
+      slotBtn.setAttribute('aria-pressed', 'true');
+
+      secondsLeft = 65;
+      renderTimer();
+
+      if (checkPath && !prefersReducedMotion()) {
+        checkPath.classList.remove('draw-check');
+        void checkPath.getBoundingClientRect();
+        checkPath.classList.add('draw-check');
+      }
+    });
+  });
+
+  window.addEventListener('beforeunload', () => {
+    window.clearTimeout(autoStopTimer);
+    window.clearInterval(countdown);
+  });
+}
+
+initHeroBookingCard();
