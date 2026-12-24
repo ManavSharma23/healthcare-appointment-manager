@@ -284,6 +284,15 @@ async function activateTab(tabId, options = {}) {
   } else if (tabId === 'superadmin') {
     await renderSuperAdminDashboard(main, publicConfig, { onOpenSearch: openQuickSearch });
   }
+
+  // Stagger workspace cards ~50ms apart when entering via landing zoom transition
+  const shell = document.getElementById('appShell');
+  if (shell?.classList.contains('app-zoom-enter')) {
+    const targets = main.querySelectorAll(':scope > *, .card, .list-card');
+    targets.forEach((node, idx) => {
+      node.style.setProperty('--stagger-i', String(Math.min(idx, 10)));
+    });
+  }
 }
 
 function renderAppShell(initialTab) {
@@ -294,8 +303,33 @@ function renderAppShell(initialTab) {
   }
 
   document.getElementById('authView').classList.add('hidden');
-  document.getElementById('appShell').classList.remove('hidden');
+  const appShell = document.getElementById('appShell');
+  appShell.classList.remove('hidden');
   document.documentElement.setAttribute('data-role', user.role);
+
+  const urlZoom = new URLSearchParams(window.location.search).get('zoom') === '1';
+  const storedZoom = sessionStorage.getItem('pulsecare_zoom_role');
+  if (urlZoom || storedZoom) {
+    sessionStorage.removeItem('pulsecare_zoom_role');
+    appShell.classList.add('app-zoom-enter');
+  }
+
+  const brandBack = document.querySelector('.brand-sidebar');
+  if (brandBack && !brandBack.dataset.zoomBound) {
+    brandBack.dataset.zoomBound = '1';
+    brandBack.addEventListener('click', (e) => {
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      const reduced =
+        window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (reduced) return;
+      e.preventDefault();
+      sessionStorage.setItem('pulsecare_zoom_back', user.role || 'patient');
+      appShell.classList.add('app-zoom-exit');
+      window.setTimeout(() => {
+        window.location.href = '/';
+      }, 230);
+    });
+  }
 
   document.getElementById('currentUserName').textContent = user.name;
   document.getElementById('currentUserMeta').textContent = user.email;
