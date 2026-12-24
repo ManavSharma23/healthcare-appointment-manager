@@ -1,0 +1,284 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Features — PulseCare</title>
+    <meta
+      name="description"
+      content="Explore PulseCare role-based workspaces and concurrency, outbox, security, and deployment engineering highlights."
+    />
+    <meta name="theme-color" content="#072925" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body class="landing-body">
+    <a href="#mainContent" class="skip-link">Skip to main content</a>
+
+    <header class="site-header landing-header">
+      <div class="container header-inner">
+        <a href="/" class="brand brand-light">
+          <img src="/favicon.svg" alt="PulseCare logo" width="28" height="28" />
+          <span>PulseCare</span>
+        </a>
+
+        <nav aria-label="Primary navigation" class="header-nav desktop-nav">
+          <a href="/features" class="nav-link-active" aria-current="page">Features</a>
+          <a href="/#architecture">Architecture</a>
+          <a href="/design">Design</a>
+          <a href="/docs">API Docs</a>
+          <button id="themeToggleBtn" type="button" class="btn btn-ghost-light btn-sm">
+            Dark mode
+          </button>
+          <a href="/app?role=patient" class="btn btn-emerald btn-sm">Open app</a>
+        </nav>
+
+        <button
+          id="mobileMenuBtn"
+          type="button"
+          class="mobile-menu-btn"
+          aria-label="Toggle navigation menu"
+          aria-expanded="false"
+          aria-controls="mobileNavDrawer"
+        >
+          <span></span>
+          <span></span>
+          <span></span>
+        </button>
+      </div>
+
+      <nav id="mobileNavDrawer" class="mobile-nav-drawer hidden" aria-label="Mobile navigation">
+        <a href="/features" aria-current="page">Features</a>
+        <a href="/#architecture">Architecture</a>
+        <a href="/design">Design</a>
+        <a href="/docs">API Docs</a>
+        <div class="mobile-nav-actions">
+          <button id="mobileThemeToggleBtn" type="button" class="btn btn-ghost-light btn-sm">
+            Dark mode
+          </button>
+          <a href="/app?role=patient" class="btn btn-emerald btn-sm">Open app</a>
+        </div>
+      </nav>
+    </header>
+
+    <main id="mainContent">
+      <!-- Compact Dark Emerald Hero -->
+      <section class="features-hero">
+        <div class="container features-hero-inner">
+          <h1>Features</h1>
+          <p class="features-hero-sub">What each role can do, and the engineering behind it.</p>
+          <div class="features-pill-tabs">
+            <a href="#workspaces" class="btn btn-emerald btn-sm">Workspaces</a>
+            <a href="#engineering" class="btn btn-ghost-light btn-sm">Engineering</a>
+          </div>
+        </div>
+      </section>
+
+      <!-- Role-based workspaces -->
+      <section id="workspaces" class="landing-section">
+        <div class="container stack-md">
+          <div class="section-head">
+            <h2>Role-based workspaces</h2>
+            <p class="muted">One platform, a focused screen for each role.</p>
+          </div>
+
+          <div class="workspace-cards-grid">
+            <article class="workspace-card workspace-card-patient">
+              <span class="workspace-accent-bar"></span>
+              <h3>Patient Scheduling</h3>
+              <p class="muted">
+                Find a doctor, hold a slot with a live countdown, reschedule without cancelling, and
+                share symptoms.
+              </p>
+              <div class="mini-tags">
+                <span>Atomic holds</span>
+                <span>.ics invites</span>
+                <span>FIFO waitlist</span>
+                <span>Medication log</span>
+              </div>
+              <a href="/app?role=patient" class="workspace-link link-emerald">
+                Open patient demo →
+              </a>
+            </article>
+
+            <article class="workspace-card workspace-card-doctor">
+              <span class="workspace-accent-bar"></span>
+              <h3>Doctor Agenda</h3>
+              <p class="muted">
+                Day and week calendar views with intake triage labelled AI or rules-based, plus
+                auto-saved notes.
+              </p>
+              <div class="mini-tags">
+                <span>Clinical notes</span>
+                <span>Prescriptions</span>
+                <span>No-show tracking</span>
+                <span>Cmd+K search</span>
+              </div>
+              <a href="/app?role=doctor" class="workspace-link link-blue"> Open agenda → </a>
+            </article>
+
+            <article class="workspace-card workspace-card-admin">
+              <span class="workspace-accent-bar"></span>
+              <h3>Admin Operations</h3>
+              <p class="muted">
+                Manage clinicians, preview affected visits before setting leave, and monitor the
+                notification queue.
+              </p>
+              <div class="mini-tags">
+                <span>Shifts &amp; breaks</span>
+                <span>Conflict cancel</span>
+                <span>Leave calendar</span>
+                <span>Retry queue</span>
+              </div>
+              <a href="/app?role=admin" class="workspace-link link-amber"> Open console → </a>
+            </article>
+
+            <article class="workspace-card workspace-card-superadmin">
+              <span class="workspace-accent-bar"></span>
+              <h3>Super Admin &amp; Audit</h3>
+              <p class="muted">
+                Short-lived elevated session for live appointment overrides, GDPR anonymization, and
+                kill-switches.
+              </p>
+              <div class="mini-tags">
+                <span>Signed JWT</span>
+                <span>DB config</span>
+                <span>Session revoke</span>
+                <span>Safe CSV export</span>
+              </div>
+              <a href="/app?role=admin&tab=superadmin" class="workspace-link link-violet">
+                View audit tools →
+              </a>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- Engineering highlights -->
+      <section id="engineering" class="landing-section landing-section-alt">
+        <div class="container stack-md">
+          <div class="section-head">
+            <h2>Engineering highlights</h2>
+            <p class="muted">The problems this project is built to handle.</p>
+          </div>
+
+          <div class="eng-grid">
+            <!-- Concurrency -->
+            <article class="eng-card">
+              <span class="eng-eyebrow">CONCURRENCY</span>
+              <h3>Zero Double-Booking</h3>
+              <p class="muted">
+                A PostgreSQL partial unique index (<code>uniq_doc_slot</code>) on active
+                <code>held</code> / <code>confirmed</code> rows, paired with serializable slot-grid
+                validation.
+              </p>
+              <div class="eng-diagram-box">
+                <div class="eng-flow-stack">
+                  <div class="eng-flow-row">
+                    <span class="eng-node">Request A</span>
+                    <span class="eng-arrow">→</span>
+                    <span class="eng-pill eng-pill-success">✓ held</span>
+                  </div>
+                  <div class="eng-flow-row">
+                    <span class="eng-node">Request B</span>
+                    <span class="eng-arrow">→</span>
+                    <span class="eng-pill eng-pill-danger">✕ rejected</span>
+                  </div>
+                </div>
+              </div>
+            </article>
+
+            <!-- Reliability -->
+            <article class="eng-card">
+              <span class="eng-eyebrow">RELIABILITY</span>
+              <h3>Transactional Outbox</h3>
+              <p class="muted">
+                Domain commits enqueue emails, calendar sync and async AI triage in the same DB
+                transaction, drained with <code>FOR UPDATE SKIP LOCKED</code>.
+              </p>
+              <div class="eng-diagram-box">
+                <div class="eng-flow-row eng-flow-wrap">
+                  <span class="eng-node">Commit</span>
+                  <span class="eng-arrow">→</span>
+                  <span class="eng-node">Outbox</span>
+                  <span class="eng-arrow">→</span>
+                  <span class="eng-node">Worker</span>
+                  <span class="eng-arrow">→</span>
+                  <span class="eng-pill eng-pill-success">Email · Calendar · Triage</span>
+                </div>
+              </div>
+            </article>
+
+            <!-- Security -->
+            <article class="eng-card">
+              <span class="eng-eyebrow">SECURITY</span>
+              <h3>Hardened Auth &amp; Security</h3>
+              <p class="muted">
+                Patient-only signup, httpOnly refresh token rotation with reuse detection,
+                memory-only access tokens, and emergency session revocation.
+              </p>
+              <div class="eng-diagram-box">
+                <div class="eng-flow-row eng-flow-wrap">
+                  <span class="eng-node">Helmet CSP</span>
+                  <span class="eng-node">Strict CORS</span>
+                  <span class="eng-node">Rate limiting</span>
+                  <span class="eng-node">Zero innerHTML</span>
+                </div>
+              </div>
+            </article>
+
+            <!-- Deployment -->
+            <article class="eng-card">
+              <span class="eng-eyebrow">DEPLOYMENT</span>
+              <h3>Cloud Run Ready</h3>
+              <p class="muted">
+                Multi-stage non-root Dockerfile, Zod env validation at boot, graceful SIGTERM
+                shutdown, <code>/health</code> &amp; <code>/ready</code> probes, and 30/30 Vitest
+                tests.
+              </p>
+              <div class="eng-diagram-box">
+                <div class="eng-flow-row eng-flow-wrap">
+                  <span class="eng-node">Boot</span>
+                  <span class="eng-arrow">→</span>
+                  <span class="eng-pill eng-pill-success">/health</span>
+                  <span class="eng-pill eng-pill-success">/ready</span>
+                  <span class="eng-arrow">→</span>
+                  <span class="eng-node">SIGTERM</span>
+                </div>
+              </div>
+            </article>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer landing-footer">
+      <div class="container landing-footer-inner">
+        <div class="footer-brand-col">
+          <a href="/" class="brand brand-light">
+            <img src="/favicon.svg" alt="PulseCare logo" width="24" height="24" />
+            <span>PulseCare</span>
+          </a>
+          <p class="footer-note">
+            MIT-licensed portfolio project · Built with Node.js · Express 5 · TypeScript ·
+            PostgreSQL · Prisma
+          </p>
+        </div>
+        <div class="footer-links-row">
+          <a
+            href="https://github.com/ManavSharma23/healthcare-appointment-manager"
+            target="_blank"
+            rel="noopener noreferrer"
+            >GitHub</a
+          >
+          <a href="/docs">API Docs</a>
+          <a href="/design">Design</a>
+          <a href="/app?role=patient">Open app</a>
+        </div>
+      </div>
+    </footer>
+
+    <script type="module" src="/js/landing.js"></script>
+  </body>
+</html>
