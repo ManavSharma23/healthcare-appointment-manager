@@ -6,7 +6,7 @@
     <title>Security — PulseCare</title>
     <meta
       name="description"
-      content="PulseCare security posture: RBAC, memory-only access tokens, refresh token rotation, rate limits, Helmet CSP, and GDPR controls."
+      content="Interactive PulseCare security architecture: rate limiting, CORS, Zod validation, RBAC, zero-innerHTML CSP, session rotation, and Super Admin control room."
     />
     <meta name="theme-color" content="#072925" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
@@ -92,10 +92,9 @@
 
     <section class="features-hero">
       <div class="container features-hero-inner">
-        <h1>Security Posture</h1>
+        <h1>Security, layer by layer</h1>
         <p class="features-hero-sub">
-          Defence in depth across role-based access control, session rotation, rate limits, and
-          zero-innerHTML rendering.
+          Pick an attack and watch where it gets stopped across PulseCare's 5-layer defence.
         </p>
       </div>
     </section>
@@ -103,49 +102,244 @@
     <main id="mainContent" class="page-transition-enter">
       <section class="landing-section">
         <div class="container stack-lg">
-          <div class="security-grid">
-            <article class="security-card">
-              <h3>Role-Based Access</h3>
-              <p class="muted">
-                Public registration is locked to <code>patient</code> (verified by integration
-                tests). Doctor and Admin routes enforce JWT role guards, while Super Admin actions
-                require an elevated 15-minute key-verified session.
-              </p>
+          <!-- 1. Interactive 5-Layer Attack Simulator -->
+          <article class="card stack-md sec-sim-card">
+            <div class="list-card-top" style="flex-wrap: wrap; gap: 0.5rem">
+              <div>
+                <h2 style="margin: 0">Interactive attack simulator</h2>
+                <p class="muted" style="margin: 0.2rem 0 0; font-size: 0.84rem">
+                  Visual simulation modelling our real Express 5 middleware &amp; frontend security
+                  rules.
+                </p>
+              </div>
+              <span class="verify-badge verify-badge-teal">Interactive Simulation</span>
+            </div>
+
+            <div class="sec-attack-grid" role="group" aria-label="Select simulated attack">
+              <button type="button" class="sec-attack-btn" data-attack="bruteforce">
+                <strong>Brute-force login</strong>
+                <span>Hammer the auth route</span>
+              </button>
+              <button type="button" class="sec-attack-btn" data-attack="adminsignup">
+                <strong>Sign up as admin</strong>
+                <span>Public registration</span>
+              </button>
+              <button type="button" class="sec-attack-btn active" data-attack="xss">
+                <strong>Inject a script</strong>
+                <span>&lt;script&gt; in symptoms</span>
+              </button>
+              <button type="button" class="sec-attack-btn" data-attack="replay">
+                <strong>Replay a refresh token</strong>
+                <span>Reuse a stolen cookie</span>
+              </button>
+            </div>
+
+            <div class="sec-layers-track">
+              <div class="sec-travel-dot" id="secTravelDot" aria-hidden="true"></div>
+              <div class="sec-layer-node" data-layer="1">
+                <span class="sec-layer-num">1</span>
+                <strong>Rate limit</strong>
+                <span>express-rate-limit</span>
+                <span class="sec-shield" aria-hidden="true">🛡</span>
+              </div>
+              <span class="sec-layer-arrow" aria-hidden="true">→</span>
+              <div class="sec-layer-node" data-layer="2">
+                <span class="sec-layer-num">2</span>
+                <strong>CORS</strong>
+                <span>Origin allowlist</span>
+                <span class="sec-shield" aria-hidden="true">🛡</span>
+              </div>
+              <span class="sec-layer-arrow" aria-hidden="true">→</span>
+              <div class="sec-layer-node" data-layer="3">
+                <span class="sec-layer-num">3</span>
+                <strong>Validation</strong>
+                <span>Zod schemas</span>
+                <span class="sec-shield" aria-hidden="true">🛡</span>
+              </div>
+              <span class="sec-layer-arrow" aria-hidden="true">→</span>
+              <div class="sec-layer-node" data-layer="4">
+                <span class="sec-layer-num">4</span>
+                <strong>Role &amp; session guard</strong>
+                <span>JWT + reuse detection</span>
+                <span class="sec-shield" aria-hidden="true">🛡</span>
+              </div>
+              <span class="sec-layer-arrow" aria-hidden="true">→</span>
+              <div class="sec-layer-node" data-layer="5">
+                <span class="sec-layer-num">5</span>
+                <strong>Safe render</strong>
+                <span>No innerHTML + CSP</span>
+                <span class="sec-shield" aria-hidden="true">🛡</span>
+              </div>
+            </div>
+
+            <div id="secResultBar" class="sec-result-bar" role="status" aria-live="polite">
+              Payload saved as plain text · script does not run · rendered without innerHTML, strict
+              CSP
+            </div>
+          </article>
+
+          <!-- 2. Access Table & Session Timeline -->
+          <div class="sec-two-col">
+            <!-- Access Table verified against src/routes/ -->
+            <article class="card stack-sm" id="secAccessCard">
+              <div class="list-card-top">
+                <h2 style="margin: 0">Who can do what</h2>
+                <span class="muted" style="font-size: 0.78rem">Hover a role column</span>
+              </div>
+              <div class="table-wrap">
+                <table class="data-table sec-access-table" id="secAccessTable">
+                  <thead>
+                    <tr>
+                      <th>Capability</th>
+                      <th data-role-col="1">Patient</th>
+                      <th data-role-col="2">Doctor</th>
+                      <th data-role-col="3">Admin</th>
+                      <th data-role-col="4">Super Admin</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td>Book &amp; hold visits</td>
+                      <td data-role-col="1"><span class="sec-check-pop">✓</span></td>
+                      <td data-role-col="2">–</td>
+                      <td data-role-col="3">–</td>
+                      <td data-role-col="4">–</td>
+                    </tr>
+                    <tr>
+                      <td>Clinical notes &amp; prescriptions</td>
+                      <td data-role-col="1">–</td>
+                      <td data-role-col="2"><span class="sec-check-pop">✓</span></td>
+                      <td data-role-col="3">–</td>
+                      <td data-role-col="4">–</td>
+                    </tr>
+                    <tr>
+                      <td>Clinic insights &amp; analytics</td>
+                      <td data-role-col="1">–</td>
+                      <td data-role-col="2"><span class="sec-check-pop">✓</span></td>
+                      <td data-role-col="3"><span class="sec-check-pop">✓</span></td>
+                      <td data-role-col="4"><span class="sec-check-pop">✓</span></td>
+                    </tr>
+                    <tr>
+                      <td>Add doctors, plan leave</td>
+                      <td data-role-col="1">–</td>
+                      <td data-role-col="2">–</td>
+                      <td data-role-col="3"><span class="sec-check-pop">✓</span></td>
+                      <td data-role-col="4"><span class="sec-check-pop">✓</span></td>
+                    </tr>
+                    <tr>
+                      <td>Config, audit, kill-switches</td>
+                      <td data-role-col="1">–</td>
+                      <td data-role-col="2">–</td>
+                      <td data-role-col="3">–</td>
+                      <td data-role-col="4"><span class="sec-check-pop">✓</span></td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
             </article>
-            <article class="security-card">
-              <h3>Session Hardening</h3>
-              <p class="muted">
-                Access tokens live strictly in memory (never <code>localStorage</code>). Refresh
-                tokens rotate in <code>httpOnly</code> cookies with reuse detection and an emergency
-                Super Admin revoke-all kill-switch.
-              </p>
-            </article>
-            <article class="security-card">
-              <h3>Rate Limits &amp; CSP</h3>
-              <p class="muted">
-                Tiered <code>express-rate-limit</code> protects auth, booking holds, and admin
-                mutations. Helmet enforces strict <code>script-src 'self'</code> CSP, CORS origin
-                allowlisting, and Zod schema validation.
-              </p>
+
+            <!-- Session Timeline -->
+            <article class="card stack-sm" id="secSessionCard">
+              <div class="list-card-top">
+                <h2 style="margin: 0">A session's life</h2>
+                <button id="replaySessionBtn" type="button" class="btn btn-secondary btn-sm">
+                  Replay
+                </button>
+              </div>
+              <div class="sec-timeline" id="secTimeline">
+                <div class="sec-timeline-step" data-step="1">
+                  <strong>Log in</strong>
+                  <span>Access token in memory</span>
+                </div>
+                <div class="sec-timeline-step" data-step="2">
+                  <strong>Refresh</strong>
+                  <span>httpOnly cookie rotates</span>
+                </div>
+                <div class="sec-timeline-step sec-step-danger" data-step="3">
+                  <strong>Old token reused</strong>
+                  <span>Reuse is detected</span>
+                </div>
+                <div class="sec-timeline-step sec-step-danger" data-step="4">
+                  <strong>Session revoked</strong>
+                  <span>Sign in again</span>
+                </div>
+              </div>
             </article>
           </div>
 
-          <div class="card stack-sm">
-            <h2>Super Admin Governance &amp; GDPR Controls</h2>
-            <p class="muted">
-              Elevated Super Admin sessions unlock platform-wide controls that regular clinic Admins
-              cannot access:
-            </p>
-            <div class="mini-tags">
-              <span>1-Click Maintenance Mode</span>
-              <span>Live Appointment Force-Cancel</span>
-              <span>Outbox Dead-Letter Requeue</span>
-              <span>GDPR PII Anonymization</span>
-              <span>Revoke All Sessions Kill-Switch</span>
-              <span>Config Diff &amp; Rollback</span>
-              <span>Compliance JSON Bundle</span>
+          <!-- 3. Super Admin Control Room -->
+          <article class="sec-control-room" id="secControlRoom">
+            <div class="sec-control-head">
+              <span id="controlRoomLock" class="sec-control-lock" aria-hidden="true">🔒</span>
+              <h2>Super Admin control room · 15-minute key-verified session</h2>
             </div>
-          </div>
+
+            <div class="sec-control-grid">
+              <button
+                type="button"
+                class="sec-control-tile sec-risky"
+                data-risk-title="Maintenance mode"
+                data-risk-msg="Pauses all new patient bookings platform-wide until toggled back off."
+              >
+                <strong>Maintenance mode</strong>
+                <span>Pause new bookings</span>
+              </button>
+              <button
+                type="button"
+                class="sec-control-tile sec-risky"
+                data-risk-title="Force-cancel appointment"
+                data-risk-msg="Immediately cancels an active appointment or hold with a logged audit reason."
+              >
+                <strong>Force-cancel</strong>
+                <span>Live appointments</span>
+              </button>
+              <button
+                type="button"
+                class="sec-control-tile"
+                data-safe-msg="Requeues failed or dead-letter outbox messages for immediate worker retry."
+              >
+                <strong>Requeue</strong>
+                <span>Dead-letter messages</span>
+              </button>
+              <button
+                type="button"
+                class="sec-control-tile sec-risky"
+                data-risk-title="Anonymize patient data"
+                data-risk-msg="Irreversibly scrubs personal identifying fields from the user record while keeping audit integrity."
+              >
+                <strong>Anonymize</strong>
+                <span>Patient personal data</span>
+              </button>
+              <button
+                type="button"
+                class="sec-control-tile sec-risky"
+                data-risk-title="Revoke all sessions"
+                data-risk-msg="Invalidates every other active refresh session platform-wide, forcing users to sign in again."
+              >
+                <strong>Revoke all</strong>
+                <span>Every session</span>
+              </button>
+              <button
+                type="button"
+                class="sec-control-tile"
+                data-safe-msg="Compares SystemConfig snapshots side-by-side and rolls back to the previous values."
+              >
+                <strong>Config rollback</strong>
+                <span>Compare and restore</span>
+              </button>
+              <button
+                type="button"
+                class="sec-control-tile"
+                data-safe-msg="Downloads a JSON bundle with PostgreSQL pg_database_size telemetry, active config, and audit summary."
+              >
+                <strong>Compliance bundle</strong>
+                <span>JSON export</span>
+              </button>
+            </div>
+            <p id="secControlFeedback" class="sec-control-feedback" aria-live="polite">
+              Click any control tile to inspect its safeguard and confirmation flow.
+            </p>
+          </article>
         </div>
       </section>
     </main>
@@ -153,8 +347,12 @@
     <footer class="site-footer landing-footer">
       <div class="container landing-footer-inner">
         <div class="footer-brand-col">
-          <a href="/" class="brand brand-light" data-nav-link>
-            <img src="/favicon.svg" alt="PulseCare logo" width="24" height="24" />
+          <a href="/" class="brand-heartbeat" data-nav-link>
+            <span class="brand-logo-box" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24">
+                <polyline class="heartbeat-path" points="2 12 6 12 9 5 13 19 16 12 22 12" />
+              </svg>
+            </span>
             <span>PulseCare</span>
           </a>
           <p class="footer-note">
@@ -185,5 +383,6 @@
 
     <script type="module" src="/js/navbar.js"></script>
     <script type="module" src="/js/landing.js"></script>
+    <script type="module" src="/js/security.js"></script>
   </body>
 </html>
