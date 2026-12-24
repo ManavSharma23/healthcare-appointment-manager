@@ -1,21 +1,69 @@
 import { Router } from 'express';
-import { getDoctors, getDoctorSlots, createHold, confirm, cancel, submitSymptoms, getAppointmentSummary, getPatientAppointments, joinWaitlist } from '../controllers/patientController';
+import {
+  getDoctors,
+  getDoctorSlots,
+  createHold,
+  confirm,
+  cancel,
+  submitSymptoms,
+  getAppointmentSummary,
+  getPatientAppointments,
+  joinWaitlist,
+  getMyWaitlist,
+  leaveWaitlist,
+  downloadAppointmentIcs,
+} from '../controllers/patientController';
 import { authenticate, authorizeRoles } from '../middleware/authMiddleware';
-import { validateBody } from '../middleware/validate';
-import { HoldSlotSchema, SubmitSymptomsSchema } from '../utils/validationSchemas';
+import { aiDemoRateLimiter } from '../middleware/rateLimit';
+import { validateBody, validateParams, validateQuery } from '../middleware/validate';
+import {
+  CancelAppointmentSchema,
+  DoctorListQuerySchema,
+  HoldSlotSchema,
+  PaginationQuerySchema,
+  RequiredDateQuerySchema,
+  SubmitSymptomsSchema,
+  UuidParamSchema,
+  WaitlistJoinSchema,
+} from '../utils/validationSchemas';
 
 const router = Router();
 
 router.use(authenticate, authorizeRoles('patient'));
 
-router.get('/doctors', getDoctors);
-router.get('/doctors/:id/slots', getDoctorSlots);
-router.post('/doctors/:id/waitlist', joinWaitlist);
-router.get('/my-appointments', getPatientAppointments);
+router.get('/doctors', validateQuery(DoctorListQuerySchema), getDoctors);
+router.get(
+  '/doctors/:id/slots',
+  validateParams(UuidParamSchema),
+  validateQuery(RequiredDateQuerySchema),
+  getDoctorSlots
+);
+router.post(
+  '/doctors/:id/waitlist',
+  validateParams(UuidParamSchema),
+  validateBody(WaitlistJoinSchema),
+  joinWaitlist
+);
+router.get('/waitlist', getMyWaitlist);
+router.delete('/waitlist/:id', validateParams(UuidParamSchema), leaveWaitlist);
+
+router.get('/my-appointments', validateQuery(PaginationQuerySchema), getPatientAppointments);
 router.post('/appointments', validateBody(HoldSlotSchema), createHold);
-router.post('/appointments/:id/confirm', confirm);
-router.post('/appointments/:id/cancel', cancel);
-router.post('/appointments/:id/symptoms', validateBody(SubmitSymptomsSchema), submitSymptoms);
-router.get('/appointments/:id/summary', getAppointmentSummary);
+router.post('/appointments/:id/confirm', validateParams(UuidParamSchema), confirm);
+router.post(
+  '/appointments/:id/cancel',
+  validateParams(UuidParamSchema),
+  validateBody(CancelAppointmentSchema),
+  cancel
+);
+router.post(
+  '/appointments/:id/symptoms',
+  aiDemoRateLimiter,
+  validateParams(UuidParamSchema),
+  validateBody(SubmitSymptomsSchema),
+  submitSymptoms
+);
+router.get('/appointments/:id/summary', validateParams(UuidParamSchema), getAppointmentSummary);
+router.get('/appointments/:id/calendar.ics', validateParams(UuidParamSchema), downloadAppointmentIcs);
 
 export default router;

@@ -1,215 +1,261 @@
 import { Response } from 'express';
+import { Prisma } from '@prisma/client';
 import { AuthenticatedRequest } from '../middleware/authMiddleware';
 import { prisma } from '../db/prisma';
-import { createSlotHold, confirmAppointment, cancelAppointment, SlotUnavailableError } from '../services/bookingService';
-import { generatePreVisitSummary } from '../utils/llm';
+import { env } from '../config/env';
+import {
+  createSlotHold,
+  confirmAppointment,
+  cancelAppointment,
+} from '../services/bookingService';
+import { getSystemConfig } from '../services/configService';
+import {
+  fromDbDate,
+  generateDoctorSlotsForDate,
+  getDayBoundsUtc,
+  toDbDate,
+} from '../services/slotService';
+import { enqueueOutboxEvent } from '../services/outboxService';
+import { generateAppointmentIcs } from '../utils/googleCalendar';
+import { formatDoctorDisplayName } from '../utils/crypto';
+import { AppError } from '../utils/errors';
+import { WorkingHours } from '../types';
 
 export async function getDoctors(req: AuthenticatedRequest, res: Response) {
-  const { specialisation } = req.query;
+  const q = ((req as unknown as { validatedQuery?: Record<string, unknown> }).validatedQuery ||
+    req.query) as { specialisation?: string; page?: number; limit?: number };
+  const specialisation = q.specialisation;
+  const page = Math.max(1, Number(q.page) || 1);
+  const limit = Math.max(1, Math.min(100, Number(q.limit) || 20));
 
-  const doctors = await prisma.user.findMany({
-    where: {
-      role: 'doctor',
-      doctor_profile: {
-        is_active: true,
-        ...(specialisation ? { specialisation: { contains: String(specialisation) } } : {}),
+  const where: Prisma.UserWhereInput = {
+    role: 'doctor',
+    deleted_at: null,
+    doctor_profile: {
+      is_active: true,
+      ...(specialisation
+        ? { specialisation: { contains: specialisation, mode: 'insensitive' } }
+        : {}),
+    },
+  };
+
+  const [total, doctors] = await Promise.all([
+    prisma.user.count({ where }),
+    prisma.user.findMany({
+      where,
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        doctor_profile: true,
       },
-    },
-    select: {
-      id: true,
-      name: true,
-      email: true,
-      doctor_profile: true,
-    },
-  });
+      orderBy: { name: 'asc' },
+      skip: (page - 1) * limit,
+      take: limit,
+    }),
+  ]);
 
-  const formatted = doctors.map(d => ({
+  const formatted = doctors.map((d) => ({
     id: d.id,
-    name: d.name,
+    name: formatDoctorDisplayName(d.name),
     email: d.email,
-    specialisation: d.doctor_profile?.specialisation,
-    slot_duration_min: d.doctor_profile?.slot_duration_min,
-    working_hours: d.doctor_profile ? JSON.parse(d.doctor_profile.working_hours) : { start: '09:00', end: '17:00' },
+    specialisation: d.doctor_profile?.specialisation || 'General Medicine',
+    slot_duration_min: d.doctor_profile?.slot_duration_min || 30,
+    working_hours: (d.doctor_profile?.working_hours || {
+      start: '09:00',
+      end: '17:00',
+    }) as unknown as WorkingHours,
+    timezone: d.doctor_profile?.timezone || env.CLINIC_TIMEZONE,
+    break_start: d.doctor_profile?.break_start || null,
+    break_end: d.doctor_profile?.break_end || null,
   }));
 
-  return res.json({ doctors: formatted });
+  return res.json({
+    doctors: formatted,
+    pagination: { total, page, limit, totalPages: Math.max(1, Math.ceil(total / limit)) },
+  });
 }
 
 export async function getDoctorSlots(req: AuthenticatedRequest, res: Response) {
-  const idParam = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id; // doctor user_id
-  const { date } = req.query; // YYYY-MM-DD
-
-  if (!date || typeof date !== 'string') {
-    return res.status(400).json({ error: 'Date query parameter is required (YYYY-MM-DD)' });
-  }
+  const doctorId = String(req.params.id);
+  const q = ((req as unknown as { validatedQuery?: Record<string, unknown> }).validatedQuery ||
+    req.query) as { date: string };
+  const date = q.date;
 
   const doctorProfile = await prisma.doctorProfile.findUnique({
-    where: { user_id: idParam },
+    where: { user_id: doctorId },
+    include: { user: { select: { deleted_at: true } } },
   });
 
-  if (!doctorProfile) {
-    return res.status(404).json({ error: 'Doctor profile not found' });
+  if (!doctorProfile || doctorProfile.user.deleted_at || !doctorProfile.is_active) {
+    return res.status(404).json({ error: 'Doctor profile not found or unavailable' });
   }
 
-  // Check if doctor is on leave
-  const leave = await prisma.doctorLeave.findFirst({
-    where: { doctor_id: doctorProfile.id, date },
+  const timezone = doctorProfile.timezone || env.CLINIC_TIMEZONE;
+
+  const leave = await prisma.doctorLeave.findUnique({
+    where: { doctor_id_date: { doctor_id: doctorProfile.id, date: toDbDate(date) } },
   });
 
   if (leave) {
-    return res.json({ date, slots: [], message: 'Doctor is on leave on this date' });
+    return res.json({
+      date,
+      timezone,
+      on_leave: true,
+      slots: [],
+      message: leave.reason || 'Doctor is on leave on this date',
+    });
   }
 
-  const workingHours = JSON.parse(doctorProfile.working_hours || '{"start":"09:00","end":"17:00"}');
-  const slotDuration = doctorProfile.slot_duration_min || 30;
+  const config = await getSystemConfig();
+  const workingHours = (doctorProfile.working_hours || {
+    start: '09:00',
+    end: '17:00',
+  }) as unknown as WorkingHours;
 
-  // Generate slots
-  const slots = [];
-  const [startHour, startMin] = workingHours.start.split(':').map(Number);
-  const [endHour, endMin] = workingHours.end.split(':').map(Number);
+  const grid = generateDoctorSlotsForDate({
+    date,
+    timezone,
+    workingHours,
+    slotDurationMin: doctorProfile.slot_duration_min || config.default_slot_duration_min,
+    breakStart: doctorProfile.break_start,
+    breakEnd: doctorProfile.break_end,
+  });
 
-  const slotTime = new Date(`${date}T00:00:00.000Z`);
-  slotTime.setUTCHours(startHour, startMin, 0, 0);
-
-  const endTime = new Date(`${date}T00:00:00.000Z`);
-  endTime.setUTCHours(endHour, endMin, 0, 0);
-
-  // Fetch existing held or confirmed appointments for date
-  const startOfDay = new Date(`${date}T00:00:00.000Z`);
-  const endOfDay = new Date(`${date}T23:59:59.999Z`);
+  const { start: startOfDay, end: endOfDay } = getDayBoundsUtc(date, timezone);
+  const now = new Date();
+  const minLead = new Date(now.getTime() + config.min_lead_minutes * 60_000);
 
   const existingAppointments = await prisma.appointment.findMany({
     where: {
-      doctor_id: idParam,
+      doctor_id: doctorId,
       status: { in: ['held', 'confirmed'] },
       slot_start: { gte: startOfDay, lte: endOfDay },
     },
+    select: { slot_start: true, status: true, expires_at: true },
   });
 
-
-  const now = new Date();
-
-  while (slotTime < endTime) {
-    const slotIso = slotTime.toISOString();
+  const slots = grid.map((slot) => {
+    const startMs = new Date(slot.slot_start).getTime();
     const isBooked = existingAppointments.some(
-      (a) => a.slot_start.getTime() === slotTime.getTime() && (a.status === 'confirmed' || (a.status === 'held' && a.expires_at && a.expires_at > now))
+      (a) =>
+        a.slot_start.getTime() === startMs &&
+        (a.status === 'confirmed' || (a.status === 'held' && a.expires_at && a.expires_at > now))
     );
+    const isTooSoon = startMs < minLead.getTime();
+    return {
+      ...slot,
+      available: !isBooked && !isTooSoon,
+      reason: isBooked ? 'booked' : isTooSoon ? 'past' : null,
+    };
+  });
 
-    slots.push({
-      slot_start: slotIso,
-      available: !isBooked,
-    });
-
-    slotTime.setMinutes(slotTime.getMinutes() + slotDuration);
-  }
-
-  return res.json({ date, slots });
+  return res.json({ date, timezone, on_leave: false, slots });
 }
 
 export async function createHold(req: AuthenticatedRequest, res: Response) {
   const patientId = req.user!.userId;
   const { doctorId, slotStart } = req.body;
+  const config = await getSystemConfig();
 
-  try {
-    const appointment = await createSlotHold(patientId, doctorId, slotStart);
-    return res.status(201).json({
-      message: 'Slot held for 5 minutes',
-      appointment: {
-        id: appointment.id,
-        status: appointment.status,
-        expires_at: appointment.expires_at,
-        slot_start: appointment.slot_start,
-        slot_end: appointment.slot_end,
-      },
-    });
-  } catch (err: any) {
-    if (err instanceof SlotUnavailableError) {
-      return res.status(409).json({ error: err.message });
-    }
-    return res.status(500).json({ error: err.message || 'Internal server error' });
-  }
+  const appointment = await createSlotHold(patientId, doctorId, slotStart);
+  return res.status(201).json({
+    message: `Slot held for ${config.hold_ttl_minutes} minutes`,
+    hold_ttl_minutes: config.hold_ttl_minutes,
+    appointment: {
+      id: appointment.id,
+      status: appointment.status,
+      expires_at: appointment.expires_at,
+      slot_start: appointment.slot_start,
+      slot_end: appointment.slot_end,
+    },
+  });
 }
 
 export async function confirm(req: AuthenticatedRequest, res: Response) {
   const patientId = req.user!.userId;
-  const idParam = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+  const appointmentId = String(req.params.id);
 
-  try {
-    const appointment = await confirmAppointment(idParam, patientId);
-    return res.json({ message: 'Appointment confirmed successfully', appointment });
-  } catch (err: any) {
-    if (err instanceof SlotUnavailableError) {
-      return res.status(409).json({ error: err.message });
-    }
-    return res.status(400).json({ error: err.message || 'Confirmation failed' });
-  }
+  const appointment = await confirmAppointment(appointmentId, patientId);
+  return res.json({ message: 'Appointment confirmed successfully', appointment });
 }
 
 export async function cancel(req: AuthenticatedRequest, res: Response) {
   const patientId = req.user!.userId;
-  const idParam = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
-  const { reason } = req.body;
+  const appointmentId = String(req.params.id);
+  const { reason } = req.body || {};
 
-  try {
-    const appointment = await cancelAppointment(idParam, patientId, req.user!.role, reason);
-    return res.json({ message: 'Appointment cancelled', appointment });
-  } catch (err: any) {
-    return res.status(400).json({ error: err.message });
-  }
+  const appointment = await cancelAppointment(appointmentId, patientId, req.user!.role, reason);
+  return res.json({ message: 'Appointment cancelled', appointment });
 }
 
 export async function submitSymptoms(req: AuthenticatedRequest, res: Response) {
-  const idParam = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+  const patientId = req.user!.userId;
+  const appointmentId = String(req.params.id);
   const { symptoms } = req.body;
 
-  const appointment = await prisma.appointment.findUnique({ where: { id: idParam } });
-  if (!appointment) {
-    return res.status(404).json({ error: 'Appointment not found' });
+  const appointment = await prisma.appointment.findUnique({ where: { id: appointmentId } });
+  if (!appointment || appointment.deleted_at) {
+    throw new AppError('Appointment not found', 404, 'NOT_FOUND');
+  }
+  if (appointment.patient_id !== patientId) {
+    throw new AppError('Forbidden: you do not own this appointment', 403, 'FORBIDDEN');
+  }
+  if (appointment.status === 'cancelled') {
+    throw new AppError('Cannot submit symptoms for a cancelled appointment', 409, 'INVALID_STATE');
   }
 
-  // Generate Pre-Visit LLM Summary
-  const { data: aiSummary, status: aiStatus } = await generatePreVisitSummary(symptoms);
-
-  const symptomForm = await prisma.symptomForm.upsert({
-    where: { appointment_id: idParam },
-    create: {
-      appointment_id: idParam,
-      symptoms_text: symptoms,
-      ai_summary: JSON.stringify(aiSummary),
-      ai_status: aiStatus,
-    },
-    update: {
-      symptoms_text: symptoms,
-      ai_summary: JSON.stringify(aiSummary),
-      ai_status: aiStatus,
-    },
+  // Save immediately and enqueue AI triage asynchronously via the transactional outbox
+  const symptomForm = await prisma.$transaction(async (tx) => {
+    const saved = await tx.symptomForm.upsert({
+      where: { appointment_id: appointmentId },
+      create: {
+        appointment_id: appointmentId,
+        symptoms_text: symptoms,
+        ai_status: 'pending',
+        ai_source: 'none',
+      },
+      update: {
+        symptoms_text: symptoms,
+        ai_status: 'pending',
+        ai_source: 'none',
+      },
+    });
+    await enqueueOutboxEvent(tx, 'ai.pre_visit_summary', { appointmentId });
+    return saved;
   });
 
-  return res.json({
-    message: 'Symptoms submitted successfully',
+  return res.status(202).json({
+    message: 'Symptoms saved. Pre-visit summary is being generated.',
     symptomForm: {
       id: symptomForm.id,
       symptoms_text: symptomForm.symptoms_text,
-      ai_summary: JSON.parse(symptomForm.ai_summary || '{}'),
+      ai_summary: symptomForm.ai_summary,
       ai_status: symptomForm.ai_status,
+      ai_source: symptomForm.ai_source,
     },
   });
 }
 
 export async function getAppointmentSummary(req: AuthenticatedRequest, res: Response) {
-  const idParam = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+  const patientId = req.user!.userId;
+  const appointmentId = String(req.params.id);
 
   const appointment = await prisma.appointment.findUnique({
-    where: { id: idParam },
+    where: { id: appointmentId },
     include: {
       doctor: { select: { name: true, email: true, doctor_profile: true } },
       symptom_form: true,
       visit_note: true,
+      calendar_events: true,
     },
   });
 
-  if (!appointment) {
-    return res.status(404).json({ error: 'Appointment not found' });
+  if (!appointment || appointment.deleted_at) {
+    throw new AppError('Appointment not found', 404, 'NOT_FOUND');
+  }
+  if (appointment.patient_id !== patientId) {
+    throw new AppError('Forbidden: you do not own this appointment', 403, 'FORBIDDEN');
   }
 
   return res.json({
@@ -217,99 +263,222 @@ export async function getAppointmentSummary(req: AuthenticatedRequest, res: Resp
       id: appointment.id,
       status: appointment.status,
       slot_start: appointment.slot_start,
-      doctor_name: appointment.doctor.name,
+      slot_end: appointment.slot_end,
+      timezone: appointment.doctor.doctor_profile?.timezone || env.CLINIC_TIMEZONE,
+      doctor_name: formatDoctorDisplayName(appointment.doctor.name),
+      specialisation: appointment.doctor.doctor_profile?.specialisation,
+      cancel_reason: appointment.cancel_reason,
       symptom_form: appointment.symptom_form
         ? {
             symptoms: appointment.symptom_form.symptoms_text,
-            ai_summary: appointment.symptom_form.ai_summary ? JSON.parse(appointment.symptom_form.ai_summary) : null,
+            ai_summary: appointment.symptom_form.ai_summary,
             ai_status: appointment.symptom_form.ai_status,
+            ai_source: appointment.symptom_form.ai_source,
           }
         : null,
       visit_note: appointment.visit_note
         ? {
             doctor_notes: appointment.visit_note.doctor_notes,
-            prescription: appointment.visit_note.prescription ? JSON.parse(appointment.visit_note.prescription) : [],
+            prescription: appointment.visit_note.prescription || [],
             ai_patient_summary: appointment.visit_note.ai_patient_summary,
+            ai_follow_up: appointment.visit_note.ai_follow_up || [],
             ai_status: appointment.visit_note.ai_status,
+            ai_source: appointment.visit_note.ai_source,
+          }
+        : null,
+      calendar_sync: appointment.calendar_events[0]
+        ? {
+            patient_synced: appointment.calendar_events[0].patient_synced,
+            doctor_synced: appointment.calendar_events[0].doctor_synced,
+            sync_status: appointment.calendar_events[0].sync_status,
           }
         : null,
     },
   });
 }
 
-export async function getPatientAppointments(req: AuthenticatedRequest, res: Response) {
+export async function downloadAppointmentIcs(req: AuthenticatedRequest, res: Response) {
   const patientId = req.user!.userId;
+  const appointmentId = String(req.params.id);
 
-  const appointments = await prisma.appointment.findMany({
-    where: { patient_id: patientId },
+  const appointment = await prisma.appointment.findUnique({
+    where: { id: appointmentId },
     include: {
-      doctor: { select: { id: true, name: true, doctor_profile: true } },
-      symptom_form: true,
-      visit_note: true,
+      doctor: { select: { name: true, doctor_profile: { select: { specialisation: true } } } },
+      patient: { select: { name: true } },
     },
-    orderBy: { slot_start: 'desc' },
   });
 
-  const formatted = appointments.map(a => ({
+  if (!appointment || appointment.deleted_at) {
+    throw new AppError('Appointment not found', 404, 'NOT_FOUND');
+  }
+  if (appointment.patient_id !== patientId) {
+    throw new AppError('Forbidden', 403, 'FORBIDDEN');
+  }
+
+  const ics = generateAppointmentIcs({
+    appointmentId: appointment.id,
+    doctorName: appointment.doctor.name,
+    patientName: appointment.patient.name,
+    specialisation: appointment.doctor.doctor_profile?.specialisation,
+    slotStart: appointment.slot_start,
+    slotEnd: appointment.slot_end,
+  });
+
+  res.setHeader('Content-Type', 'text/calendar; charset=utf-8');
+  res.setHeader(
+    'Content-Disposition',
+    `attachment; filename="pulsecare-appointment-${appointment.id.slice(0, 8)}.ics"`
+  );
+  return res.status(200).send(ics);
+}
+
+export async function getPatientAppointments(req: AuthenticatedRequest, res: Response) {
+  const patientId = req.user!.userId;
+  const q = ((req as unknown as { validatedQuery?: Record<string, unknown> }).validatedQuery ||
+    req.query) as { page?: number; limit?: number };
+  const page = Math.max(1, Number(q.page) || 1);
+  const limit = Math.max(1, Math.min(100, Number(q.limit) || 20));
+
+  const where: Prisma.AppointmentWhereInput = { patient_id: patientId, deleted_at: null };
+
+  const [total, appointments] = await Promise.all([
+    prisma.appointment.count({ where }),
+    prisma.appointment.findMany({
+      where,
+      include: {
+        doctor: { select: { id: true, name: true, doctor_profile: true } },
+        symptom_form: true,
+        visit_note: true,
+        medication_reminders: true,
+      },
+      orderBy: { slot_start: 'desc' },
+      skip: (page - 1) * limit,
+      take: limit,
+    }),
+  ]);
+
+  const formatted = appointments.map((a) => ({
     id: a.id,
     doctor_id: a.doctor_id,
-    doctor_name: a.doctor?.name || 'Doctor',
-    specialisation: a.doctor?.doctor_profile?.specialisation || 'General Medicine',
+    doctor_name: formatDoctorDisplayName(a.doctor.name),
+    specialisation: a.doctor.doctor_profile?.specialisation || 'General Medicine',
+    timezone: a.doctor.doctor_profile?.timezone || env.CLINIC_TIMEZONE,
     slot_start: a.slot_start,
     slot_end: a.slot_end,
     status: a.status,
     expires_at: a.expires_at,
-    symptom_summary: a.symptom_form ? {
-      symptoms: a.symptom_form.symptoms_text,
-      ai_summary: a.symptom_form.ai_summary ? JSON.parse(a.symptom_form.ai_summary) : null,
-      ai_status: a.symptom_form.ai_status,
-    } : null,
-    visit_note: a.visit_note ? {
-      doctor_notes: a.visit_note.doctor_notes,
-      prescription: a.visit_note.prescription ? JSON.parse(a.visit_note.prescription) : [],
-      ai_patient_summary: a.visit_note.ai_patient_summary,
-      ai_status: a.visit_note.ai_status,
-    } : null,
+    cancel_reason: a.cancel_reason,
+    symptom_form: a.symptom_form
+      ? {
+          symptoms: a.symptom_form.symptoms_text,
+          ai_summary: a.symptom_form.ai_summary,
+          ai_status: a.symptom_form.ai_status,
+          ai_source: a.symptom_form.ai_source,
+        }
+      : null,
+    visit_note: a.visit_note
+      ? {
+          doctor_notes: a.visit_note.doctor_notes,
+          prescription: a.visit_note.prescription || [],
+          ai_patient_summary: a.visit_note.ai_patient_summary,
+          ai_follow_up: a.visit_note.ai_follow_up || [],
+          ai_status: a.visit_note.ai_status,
+          ai_source: a.visit_note.ai_source,
+        }
+      : null,
+    reminders: a.medication_reminders,
   }));
 
-  return res.json({ appointments: formatted });
+  return res.json({
+    appointments: formatted,
+    pagination: { total, page, limit, totalPages: Math.max(1, Math.ceil(total / limit)) },
+  });
 }
 
 export async function joinWaitlist(req: AuthenticatedRequest, res: Response) {
   const patientId = req.user!.userId;
-  const doctorId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
-  const { date } = req.body;
+  const doctorId = String(req.params.id);
+  const { preferred_date } = req.body;
 
-  if (!date || typeof date !== 'string') {
-    return res.status(400).json({ error: 'Preferred date (YYYY-MM-DD) is required' });
+  const doctor = await prisma.user.findUnique({
+    where: { id: doctorId },
+    include: { doctor_profile: true },
+  });
+  if (!doctor || doctor.role !== 'doctor' || doctor.deleted_at || !doctor.doctor_profile?.is_active) {
+    throw new AppError('Doctor not found or unavailable', 404, 'DOCTOR_NOT_FOUND');
   }
 
-  const existing = await prisma.waitlistEntry.findFirst({
+  const dbDate = toDbDate(preferred_date);
+  const entry = await prisma.waitlistEntry.upsert({
     where: {
+      patient_id_doctor_id_preferred_date: {
+        patient_id: patientId,
+        doctor_id: doctorId,
+        preferred_date: dbDate,
+      },
+    },
+    create: {
       patient_id: patientId,
       doctor_id: doctorId,
-      preferred_date: date,
+      preferred_date: dbDate,
       status: 'waiting',
     },
-  });
-
-  if (existing) {
-    return res.json({ message: 'You are already on the waitlist for this date.', waitlist: existing });
-  }
-
-  const entry = await prisma.waitlistEntry.create({
-    data: {
-      patient_id: patientId,
-      doctor_id: doctorId,
-      preferred_date: date,
+    update: {
       status: 'waiting',
+      notified_at: null,
+      claim_expires_at: null,
     },
   });
 
   return res.status(201).json({
-    message: 'Successfully added to waitlist! You will be automatically notified if a slot opens up.',
-    waitlist: entry,
+    message: 'Added to waitlist. You will be notified if a slot opens on this date.',
+    waitlist: {
+      ...entry,
+      preferred_date: fromDbDate(entry.preferred_date),
+    },
   });
 }
 
+export async function getMyWaitlist(req: AuthenticatedRequest, res: Response) {
+  const patientId = req.user!.userId;
+  const entries = await prisma.waitlistEntry.findMany({
+    where: { patient_id: patientId, status: { in: ['waiting', 'notified'] } },
+    include: {
+      doctor: { select: { name: true, doctor_profile: { select: { specialisation: true } } } },
+    },
+    orderBy: { created_at: 'desc' },
+  });
 
+  return res.json({
+    waitlist: entries.map((e) => ({
+      id: e.id,
+      doctor_id: e.doctor_id,
+      doctor_name: formatDoctorDisplayName(e.doctor.name),
+      specialisation: e.doctor.doctor_profile?.specialisation,
+      preferred_date: fromDbDate(e.preferred_date),
+      status: e.status,
+      claim_expires_at: e.claim_expires_at,
+    })),
+  });
+}
+
+export async function leaveWaitlist(req: AuthenticatedRequest, res: Response) {
+  const patientId = req.user!.userId;
+  const entryId = String(req.params.id);
+
+  const entry = await prisma.waitlistEntry.findUnique({ where: { id: entryId } });
+  if (!entry) {
+    throw new AppError('Waitlist entry not found', 404, 'NOT_FOUND');
+  }
+  if (entry.patient_id !== patientId) {
+    throw new AppError('Forbidden', 403, 'FORBIDDEN');
+  }
+
+  await prisma.waitlistEntry.update({
+    where: { id: entryId },
+    data: { status: 'cancelled' },
+  });
+
+  return res.json({ message: 'Removed from waitlist' });
+}
