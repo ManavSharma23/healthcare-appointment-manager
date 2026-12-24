@@ -1,5 +1,7 @@
 # PulseCare — Clinical Appointment & Operations Platform
 
+![PulseCare Banner](public/og-image.png)
+
 ![CI](https://github.com/ManavSharma23/healthcare-appointment-manager/actions/workflows/ci.yml/badge.svg)
 ![License: MIT](https://img.shields.io/badge/License-MIT-teal.svg)
 ![Node](https://img.shields.io/badge/Node-%3E%3D20-339933.svg)
@@ -164,8 +166,8 @@ See [deploy/cloudrun.md](deploy/cloudrun.md) for complete Google Cloud Run, Arti
 
 ## Documentation
 
+- Interactive API Explorer: **`/docs`** (enabled in dev/test and `DEMO_MODE=true`; raw spec at [docs/openapi.yaml](docs/openapi.yaml))
 - [SYSTEM_DESIGN.md](SYSTEM_DESIGN.md)
-- [docs/openapi.yaml](docs/openapi.yaml)
 - [docs/DECISIONS.md](docs/DECISIONS.md)
 - [CONTRIBUTING.md](CONTRIBUTING.md)
 - [SECURITY.md](SECURITY.md)
