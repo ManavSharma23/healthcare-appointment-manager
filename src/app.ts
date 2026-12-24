@@ -84,7 +84,6 @@ app.use(
 app.use(compression());
 app.use(express.json({ limit: '100kb' }));
 app.use(cookieParser());
-app.use(globalRateLimiter);
 
 const publicDir = path.join(process.cwd(), 'public');
 app.use(
@@ -98,6 +97,28 @@ app.use(
     },
   })
 );
+
+// Static HTML entrypoints (never rate-limited by API globalRateLimiter)
+app.get('/app', (_req: Request, res: Response) => {
+  return res.sendFile(path.join(publicDir, 'app.html'));
+});
+app.get('/design', (_req: Request, res: Response) => {
+  return res.sendFile(path.join(publicDir, 'design.html'));
+});
+app.get('/features', (_req: Request, res: Response) => {
+  return res.sendFile(path.join(publicDir, 'features.html'));
+});
+app.get('/lab', (_req: Request, res: Response) => {
+  return res.sendFile(path.join(publicDir, 'lab.html'));
+});
+app.get('/architecture', (_req: Request, res: Response) => {
+  return res.sendFile(path.join(publicDir, 'architecture.html'));
+});
+app.get('/security', (_req: Request, res: Response) => {
+  return res.sendFile(path.join(publicDir, 'security.html'));
+});
+
+app.use(globalRateLimiter);
 
 // App routes
 app.use('/', internalRoutes);
@@ -137,31 +158,6 @@ app.get('/docs', (_req: Request, res: Response) => {
     return res.status(404).json({ error: 'API docs disabled in production' });
   }
   return res.sendFile(path.join(publicDir, 'docs.html'));
-});
-
-// Serve app.html for /app and design.html for /design
-app.get('/app', (_req: Request, res: Response) => {
-  return res.sendFile(path.join(publicDir, 'app.html'));
-});
-
-app.get('/design', (_req: Request, res: Response) => {
-  return res.sendFile(path.join(publicDir, 'design.html'));
-});
-
-app.get('/features', (_req: Request, res: Response) => {
-  return res.sendFile(path.join(publicDir, 'features.html'));
-});
-
-app.get('/lab', (_req: Request, res: Response) => {
-  return res.sendFile(path.join(publicDir, 'lab.html'));
-});
-
-app.get('/architecture', (_req: Request, res: Response) => {
-  return res.sendFile(path.join(publicDir, 'architecture.html'));
-});
-
-app.get('/security', (_req: Request, res: Response) => {
-  return res.sendFile(path.join(publicDir, 'security.html'));
 });
 
 // Global error handler — never leaks stack traces or raw internals in production
