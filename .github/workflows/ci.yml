@@ -58,6 +58,9 @@ jobs:
       - name: Seed test database
         run: npm run db:seed
 
+      - name: Check formatting
+        run: npm run format:check
+
       - name: Typecheck
         run: npm run typecheck
 

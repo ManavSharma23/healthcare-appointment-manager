@@ -3,11 +3,7 @@ import { Prisma } from '@prisma/client';
 import { AuthenticatedRequest } from '../middleware/authMiddleware';
 import { prisma } from '../db/prisma';
 import { env } from '../config/env';
-import {
-  createSlotHold,
-  confirmAppointment,
-  cancelAppointment,
-} from '../services/bookingService';
+import { createSlotHold, confirmAppointment, cancelAppointment } from '../services/bookingService';
 import { getSystemConfig } from '../services/configService';
 import {
   fromDbDate,
@@ -405,7 +401,12 @@ export async function joinWaitlist(req: AuthenticatedRequest, res: Response) {
     where: { id: doctorId },
     include: { doctor_profile: true },
   });
-  if (!doctor || doctor.role !== 'doctor' || doctor.deleted_at || !doctor.doctor_profile?.is_active) {
+  if (
+    !doctor ||
+    doctor.role !== 'doctor' ||
+    doctor.deleted_at ||
+    !doctor.doctor_profile?.is_active
+  ) {
     throw new AppError('Doctor not found or unavailable', 404, 'DOCTOR_NOT_FOUND');
   }
 

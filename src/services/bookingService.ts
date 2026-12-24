@@ -5,10 +5,7 @@ import { env } from '../config/env';
 import { AppError, SlotUnavailableError } from '../utils/errors';
 import { getSystemConfig } from './configService';
 import { assertValidTransition } from './appointmentStateMachine';
-import {
-  generateDoctorSlotsForDate,
-  toLocalDateString,
-} from './slotService';
+import { generateDoctorSlotsForDate, toLocalDateString } from './slotService';
 import { enqueueOutboxEvent } from './outboxService';
 import { markWaitlistClaimedIfPresent, notifyNextWaitlistEntry } from './waitlistService';
 import { toDbDate } from './slotService';
@@ -284,9 +281,7 @@ export async function cancelAppointment(
     }
 
     const isOwner =
-      appointment.patient_id === userId ||
-      appointment.doctor_id === userId ||
-      userRole === 'admin';
+      appointment.patient_id === userId || appointment.doctor_id === userId || userRole === 'admin';
     if (!isOwner) {
       throw new AppError('Forbidden: not allowed to cancel this appointment', 403, 'FORBIDDEN');
     }
@@ -319,7 +314,8 @@ export async function cancelAppointment(
       data: {
         status: 'cancelled',
         expires_at: null,
-        cancel_reason: reason || (userRole === 'patient' ? 'cancelled_by_patient' : 'cancelled_by_clinic'),
+        cancel_reason:
+          reason || (userRole === 'patient' ? 'cancelled_by_patient' : 'cancelled_by_clinic'),
         cancelled_by_id: userId,
       },
     });

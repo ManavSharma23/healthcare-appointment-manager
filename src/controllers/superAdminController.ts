@@ -151,7 +151,12 @@ export async function getAuditLogs(req: AuthenticatedRequest, res: Response) {
 export async function getSystemOverview(_req: AuthenticatedRequest, res: Response) {
   const now = new Date();
   const tz = env.CLINIC_TIMEZONE;
-  const sevenDaysAgo = DateTime.now().setZone(tz).minus({ days: 6 }).startOf('day').toUTC().toJSDate();
+  const sevenDaysAgo = DateTime.now()
+    .setZone(tz)
+    .minus({ days: 6 })
+    .startOf('day')
+    .toUTC()
+    .toJSDate();
 
   const [
     totalDoctors,

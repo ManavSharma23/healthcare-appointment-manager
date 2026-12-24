@@ -122,7 +122,11 @@ export async function getSymptomSummary(req: AuthenticatedRequest, res: Response
 export async function submitNotes(req: AuthenticatedRequest, res: Response) {
   const doctorId = req.user!.userId;
   const appointmentId = String(req.params.id);
-  const { doctor_notes, prescription = [], edited_ai_summary } = req.body as {
+  const {
+    doctor_notes,
+    prescription = [],
+    edited_ai_summary,
+  } = req.body as {
     doctor_notes: string;
     prescription?: PrescriptionItem[];
     edited_ai_summary?: string;
@@ -175,12 +179,7 @@ export async function submitNotes(req: AuthenticatedRequest, res: Response) {
       });
     }
 
-    await replaceMedicationReminders(
-      tx,
-      appointmentId,
-      prescription,
-      appointment.patient.timezone
-    );
+    await replaceMedicationReminders(tx, appointmentId, prescription, appointment.patient.timezone);
 
     if (!edited_ai_summary) {
       await enqueueOutboxEvent(tx, 'ai.post_visit_summary', { appointmentId });

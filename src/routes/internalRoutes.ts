@@ -20,7 +20,12 @@ router.get('/ready', readinessCheck);
 router.get('/config/public', publicConfig);
 
 // Role-protected live analytics snapshot
-router.get('/analytics/summary', authenticate, authorizeRoles('admin', 'doctor'), getAnalyticsSummary);
+router.get(
+  '/analytics/summary',
+  authenticate,
+  authorizeRoles('admin', 'doctor'),
+  getAnalyticsSummary
+);
 
 // Cron / Cloud Scheduler endpoints (protected by CRON_SECRET or Google OIDC token)
 router.post('/internal/cron/tick', verifyCronAuth, cronTick);

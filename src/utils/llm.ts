@@ -43,12 +43,14 @@ function getGeminiClient(): GoogleGenerativeAI | null {
 }
 
 function sanitizeInputText(input: string, maxLen = 2000): string {
-  return input
-    // Strip ASCII control characters except newline and tab
-    .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, maxLen);
+  return (
+    input
+      // Strip ASCII control characters except newline and tab
+      .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, maxLen)
+  );
 }
 
 async function callGeminiWithTimeout(prompt: string, timeoutMs = 10000): Promise<string> {
@@ -276,9 +278,13 @@ Respond ONLY with valid JSON matching:
     }
   }
 
-  const followUpSteps = ['Review your prescription schedule and follow your doctor’s instructions.'];
+  const followUpSteps = [
+    'Review your prescription schedule and follow your doctor’s instructions.',
+  ];
   if (prescription.length > 0) {
-    followUpSteps.push('Complete the full course of prescribed medication unless advised otherwise.');
+    followUpSteps.push(
+      'Complete the full course of prescribed medication unless advised otherwise.'
+    );
   }
   followUpSteps.push('Book a follow-up visit or seek urgent care if symptoms worsen.');
 

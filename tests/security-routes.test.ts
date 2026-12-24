@@ -22,9 +22,7 @@ describe('HTTP security hardening & route protection', () => {
       const noHeader = await request(app).post(path);
       expect(noHeader.status).toBe(401);
 
-      const badHeader = await request(app)
-        .post(path)
-        .set('x-cron-secret', 'wrong-secret-value');
+      const badHeader = await request(app).post(path).set('x-cron-secret', 'wrong-secret-value');
       expect(badHeader.status).toBe(401);
     }
   });
@@ -71,9 +69,25 @@ describe('HTTP security hardening & route protection', () => {
   });
 
   it('denies disallowed CORS origins', async () => {
-    const res = await request(app)
-      .get('/health')
-      .set('Origin', 'https://evil.example.com');
+    const res = await request(app).get('/health').set('Origin', 'https://evil.example.com');
     expect(res.status).toBe(403);
+  });
+
+  it('serves interactive API docs and OpenAPI YAML in non-production/demo mode', async () => {
+    const docsRes = await request(app).get('/docs');
+    expect(docsRes.status).toBe(200);
+    expect(docsRes.text).toContain('OpenAPI 3.0 Reference');
+
+    const yamlRes = await request(app).get('/docs/openapi.yaml');
+    expect(yamlRes.status).toBe(200);
+    expect(yamlRes.text).toContain('openapi: 3.0.3');
+  });
+
+  it('exposes /config/public without leaking any secrets or passwords', async () => {
+    const res = await request(app).get('/config/public');
+    expect(res.status).toBe(200);
+    const bodyStr = JSON.stringify(res.body);
+    expect(bodyStr).not.toMatch(/password|secret|JWT/i);
+    expect(typeof res.body.demoMode).toBe('boolean');
   });
 });

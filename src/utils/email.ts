@@ -49,9 +49,13 @@ export function renderEmailTemplate(
     frequency?: string;
   }
 ): { subject: string; html: string } {
-  const docName = params.doctorName ? escapeHtml(formatDoctorDisplayName(params.doctorName)) : 'your doctor';
+  const docName = params.doctorName
+    ? escapeHtml(formatDoctorDisplayName(params.doctorName))
+    : 'your doctor';
   const patName = params.patientName ? escapeHtml(params.patientName) : 'Patient';
-  const formattedTime = params.slotStart ? escapeHtml(formatTimeForUser(params.slotStart, params.timezone)) : '';
+  const formattedTime = params.slotStart
+    ? escapeHtml(formatTimeForUser(params.slotStart, params.timezone))
+    : '';
   const safeReason = params.reason ? escapeHtml(params.reason) : 'No additional reason provided.';
 
   const wrap = (title: string, body: string) => `

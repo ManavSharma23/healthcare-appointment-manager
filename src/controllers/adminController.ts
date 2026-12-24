@@ -42,7 +42,10 @@ export async function createDoctor(req: AuthenticatedRequest, res: Response) {
         create: {
           specialisation: specialisation || 'General Medicine',
           slot_duration_min: slot_duration_min || 30,
-          working_hours: (working_hours || { start: '09:00', end: '17:00' }) as Prisma.InputJsonValue,
+          working_hours: (working_hours || {
+            start: '09:00',
+            end: '17:00',
+          }) as Prisma.InputJsonValue,
           timezone: timezone || env.CLINIC_TIMEZONE,
           break_start: break_start ?? '13:00',
           break_end: break_end ?? '14:00',
@@ -132,7 +135,12 @@ export async function toggleDoctorStatus(req: AuthenticatedRequest, res: Respons
     include: { doctor_profile: true },
   });
 
-  if (!doctorUser || doctorUser.role !== 'doctor' || !doctorUser.doctor_profile || doctorUser.deleted_at) {
+  if (
+    !doctorUser ||
+    doctorUser.role !== 'doctor' ||
+    !doctorUser.doctor_profile ||
+    doctorUser.deleted_at
+  ) {
     throw new AppError('Doctor profile not found', 404, 'NOT_FOUND');
   }
 
@@ -210,7 +218,16 @@ export async function hardDeleteDoctor(req: AuthenticatedRequest, res: Response)
 
 export async function updateDoctor(req: AuthenticatedRequest, res: Response) {
   const doctorId = String(req.params.id);
-  const { name, specialisation, slot_duration_min, working_hours, timezone, break_start, break_end, is_active } = req.body;
+  const {
+    name,
+    specialisation,
+    slot_duration_min,
+    working_hours,
+    timezone,
+    break_start,
+    break_end,
+    is_active,
+  } = req.body;
 
   const user = await prisma.user.findUnique({ where: { id: doctorId } });
   if (!user || user.role !== 'doctor' || user.deleted_at) {
@@ -229,7 +246,9 @@ export async function updateDoctor(req: AuthenticatedRequest, res: Response) {
       data: {
         ...(specialisation !== undefined ? { specialisation } : {}),
         ...(slot_duration_min !== undefined ? { slot_duration_min } : {}),
-        ...(working_hours !== undefined ? { working_hours: working_hours as Prisma.InputJsonValue } : {}),
+        ...(working_hours !== undefined
+          ? { working_hours: working_hours as Prisma.InputJsonValue }
+          : {}),
         ...(timezone !== undefined ? { timezone } : {}),
         ...(break_start !== undefined ? { break_start } : {}),
         ...(break_end !== undefined ? { break_end } : {}),

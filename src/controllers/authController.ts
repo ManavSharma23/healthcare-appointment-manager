@@ -294,7 +294,8 @@ export async function me(req: AuthenticatedRequest, res: Response) {
 export async function googleAuthStart(req: AuthenticatedRequest, res: Response) {
   if (!isGoogleCalendarConfigured) {
     return res.status(501).json({
-      error: 'Google Calendar sync is disabled in this environment. You can download .ics invites instead.',
+      error:
+        'Google Calendar sync is disabled in this environment. You can download .ics invites instead.',
     });
   }
   const state = signOAuthState(req.user!.userId);

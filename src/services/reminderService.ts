@@ -7,7 +7,10 @@ import { renderEmailTemplate, sendEmail } from '../utils/email';
 import { logger } from '../utils/logger';
 
 function parseDurationDays(duration: string): number | null {
-  const m = duration.trim().toLowerCase().match(/(\d+)\s*(day|days|d|week|weeks|w|month|months|m)\b/);
+  const m = duration
+    .trim()
+    .toLowerCase()
+    .match(/(\d+)\s*(day|days|d|week|weeks|w|month|months|m)\b/);
   if (!m) return null;
   const qty = Number(m[1]);
   const unit = m[2];
@@ -57,12 +60,14 @@ export async function replaceMedicationReminders(
 
   const data = prescription.map((item) => {
     const durationDays = parseDurationDays(item.duration);
-    const endsAt = durationDays ? now.plus({ days: durationDays }).endOf('day').toUTC().toJSDate() : null;
+    const endsAt = durationDays
+      ? now.plus({ days: durationDays }).endOf('day').toUTC().toJSDate()
+      : null;
     const firstSend =
       item.frequency === 'as_needed'
         ? now.plus({ days: 365 }).toUTC().toJSDate()
-        : computeNextReminderTime(now.toUTC().toJSDate(), item.frequency, tz) ??
-          now.plus({ hours: 1 }).toUTC().toJSDate();
+        : (computeNextReminderTime(now.toUTC().toJSDate(), item.frequency, tz) ??
+          now.plus({ hours: 1 }).toUTC().toJSDate());
 
     return {
       appointment_id: appointmentId,

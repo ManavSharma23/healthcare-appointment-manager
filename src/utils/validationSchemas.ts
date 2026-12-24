@@ -4,9 +4,7 @@ const timeHHmm = z
   .string()
   .regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Time must be in HH:mm 24-hour format');
 
-export const dateYYYYMMDD = z
-  .string()
-  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Date must be YYYY-MM-DD');
+export const dateYYYYMMDD = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date must be YYYY-MM-DD');
 
 const strongPassword = z
   .string()

@@ -64,6 +64,10 @@ router.post(
   submitSymptoms
 );
 router.get('/appointments/:id/summary', validateParams(UuidParamSchema), getAppointmentSummary);
-router.get('/appointments/:id/calendar.ics', validateParams(UuidParamSchema), downloadAppointmentIcs);
+router.get(
+  '/appointments/:id/calendar.ics',
+  validateParams(UuidParamSchema),
+  downloadAppointmentIcs
+);
 
 export default router;

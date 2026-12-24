@@ -15,7 +15,9 @@ const warnedSecrets = new Set<string>();
 function warnGenerated(name: string) {
   if (!isTest && !warnedSecrets.has(name)) {
     warnedSecrets.add(name);
-    console.warn(`[ENV] ${name} is not set — generated ephemeral random secret for ${process.env.NODE_ENV || 'development'} mode.`);
+    console.warn(
+      `[ENV] ${name} is not set — generated ephemeral random secret for ${process.env.NODE_ENV || 'development'} mode.`
+    );
   }
 }
 
@@ -28,7 +30,9 @@ function resolveSecret(name: string, minLength: number, exactHexBytes?: number):
     return raw ?? '';
   }
   warnGenerated(name);
-  return exactHexBytes ? generateDevSecret(exactHexBytes) : generateDevSecret(Math.ceil(minLength / 2));
+  return exactHexBytes
+    ? generateDevSecret(exactHexBytes)
+    : generateDevSecret(Math.ceil(minLength / 2));
 }
 
 const rawEnv = {
@@ -36,7 +40,10 @@ const rawEnv = {
   PORT: process.env.PORT || '4000',
   DATABASE_URL:
     process.env.DATABASE_URL ||
-    (isTest ? process.env.DATABASE_URL_TEST || 'postgresql://pulsecare:pulsecare@localhost:5433/pulsecare_test?schema=public' : ''),
+    (isTest
+      ? process.env.DATABASE_URL_TEST ||
+        'postgresql://pulsecare:pulsecare@localhost:5433/pulsecare_test?schema=public'
+      : ''),
   DATABASE_URL_TEST: process.env.DATABASE_URL_TEST || undefined,
   JWT_SECRET: resolveSecret('JWT_SECRET', 32),
   JWT_REFRESH_SECRET: resolveSecret('JWT_REFRESH_SECRET', 32),
@@ -79,14 +86,17 @@ const EnvSchema = z.object({
       .map((s) => s.trim())
       .filter(Boolean)
   ),
-  CLINIC_TIMEZONE: z.string().min(1).refine((tz) => {
-    try {
-      Intl.DateTimeFormat(undefined, { timeZone: tz });
-      return true;
-    } catch {
-      return false;
-    }
-  }, 'CLINIC_TIMEZONE must be a valid IANA timezone'),
+  CLINIC_TIMEZONE: z
+    .string()
+    .min(1)
+    .refine((tz) => {
+      try {
+        Intl.DateTimeFormat(undefined, { timeZone: tz });
+        return true;
+      } catch {
+        return false;
+      }
+    }, 'CLINIC_TIMEZONE must be a valid IANA timezone'),
   DEMO_MODE: z.string().transform((v) => v.toLowerCase() === 'true' || v === '1'),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']),
   TRUST_PROXY: z.coerce.number().int().min(0).max(10),

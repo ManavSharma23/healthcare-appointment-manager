@@ -17,11 +17,10 @@ export async function comparePassword(password: string, hash: string): Promise<b
 }
 
 export function generateAccessToken(payload: Omit<JwtPayload, 'scope' | 'jti'>): string {
-  return jwt.sign(
-    { ...payload, scope: 'access', jti: crypto.randomUUID() },
-    env.JWT_SECRET,
-    { expiresIn: ACCESS_TOKEN_TTL, algorithm: 'HS256' }
-  );
+  return jwt.sign({ ...payload, scope: 'access', jti: crypto.randomUUID() }, env.JWT_SECRET, {
+    expiresIn: ACCESS_TOKEN_TTL,
+    algorithm: 'HS256',
+  });
 }
 
 export function generateSuperAdminToken(admin: { userId: string; email: string }): string {
@@ -38,7 +37,10 @@ export function generateSuperAdminToken(admin: { userId: string; email: string }
   );
 }
 
-export function generateRefreshToken(userId: string, familyId?: string): {
+export function generateRefreshToken(
+  userId: string,
+  familyId?: string
+): {
   token: string;
   familyId: string;
   jti: string;

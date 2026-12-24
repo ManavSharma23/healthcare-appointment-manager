@@ -160,7 +160,9 @@ describe('validationSchemas', () => {
 
 describe('LLM fallback, email templates, ICS, reminders', () => {
   it('flags red-flag symptoms as High urgency with rules source when LLM key absent', async () => {
-    const res = await generatePreVisitSummary('I have sudden severe chest pain and shortness of breath');
+    const res = await generatePreVisitSummary(
+      'I have sudden severe chest pain and shortness of breath'
+    );
     expect(res.source).toBe('rules');
     expect(res.data.urgency).toBe('High');
     expect(res.data.disclaimer).toContain('not a medical diagnosis');

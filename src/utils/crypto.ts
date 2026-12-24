@@ -39,10 +39,7 @@ export function decryptSecret(stored: string): string {
   const key = getTokenEncryptionKey();
   const decipher = crypto.createDecipheriv('aes-256-gcm', key, Buffer.from(ivHex, 'hex'));
   decipher.setAuthTag(Buffer.from(authTagHex, 'hex'));
-  const decrypted = Buffer.concat([
-    decipher.update(Buffer.from(dataHex, 'hex')),
-    decipher.final(),
-  ]);
+  const decrypted = Buffer.concat([decipher.update(Buffer.from(dataHex, 'hex')), decipher.final()]);
   return decrypted.toString('utf8');
 }
 
@@ -64,5 +61,8 @@ export function formatDoctorDisplayName(name: string): string {
 }
 
 export function stripDoctorPrefix(name: string): string {
-  return name.trim().replace(/^dr\.?\s+/i, '').trim();
+  return name
+    .trim()
+    .replace(/^dr\.?\s+/i, '')
+    .trim();
 }

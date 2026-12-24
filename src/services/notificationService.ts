@@ -219,10 +219,7 @@ export async function handleOutboxEvent(
     return;
   }
 
-  if (
-    (eventType === 'appointment.cancelled' || eventType === 'leave.conflict') &&
-    appointmentId
-  ) {
+  if ((eventType === 'appointment.cancelled' || eventType === 'leave.conflict') && appointmentId) {
     const type: NotificationType =
       eventType === 'leave.conflict' ? 'leave_conflict' : 'appointment_cancelled';
     const { subject, html } = renderEmailTemplate(type, {
@@ -291,9 +288,7 @@ export async function handleOutboxEvent(
     await deliverAndRecordEmail({
       userId: patient.id,
       toEmail: patient.email,
-      appointmentId: payload.releasedAppointmentId
-        ? String(payload.releasedAppointmentId)
-        : null,
+      appointmentId: payload.releasedAppointmentId ? String(payload.releasedAppointmentId) : null,
       type: 'waitlist_slot_opened',
       subject,
       html,

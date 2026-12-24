@@ -64,7 +64,12 @@ export async function publicConfig(_req: Request, res: Response) {
  */
 export async function getAnalyticsSummary(_req: Request, res: Response) {
   const tz = env.CLINIC_TIMEZONE;
-  const sevenDaysAgo = DateTime.now().setZone(tz).minus({ days: 6 }).startOf('day').toUTC().toJSDate();
+  const sevenDaysAgo = DateTime.now()
+    .setZone(tz)
+    .minus({ days: 6 })
+    .startOf('day')
+    .toUTC()
+    .toJSDate();
 
   const [appointments, symptomForms, doctors] = await Promise.all([
     prisma.appointment.findMany({
@@ -82,7 +87,11 @@ export async function getAnalyticsSummary(_req: Request, res: Response) {
     }),
     prisma.user.findMany({
       where: { role: 'doctor', deleted_at: null },
-      select: { id: true, name: true, doctor_profile: { select: { specialisation: true, is_active: true } } },
+      select: {
+        id: true,
+        name: true,
+        doctor_profile: { select: { specialisation: true, is_active: true } },
+      },
     }),
   ]);
 
@@ -96,8 +105,10 @@ export async function getAnalyticsSummary(_req: Request, res: Response) {
     total === 0
       ? 30
       : Math.round(
-          appointments.reduce((acc, a) => acc + (a.slot_end.getTime() - a.slot_start.getTime()) / 60_000, 0) /
-            total
+          appointments.reduce(
+            (acc, a) => acc + (a.slot_end.getTime() - a.slot_start.getTime()) / 60_000,
+            0
+          ) / total
         );
 
   const dailyVolume: Array<{ label: string; date: string; count: number }> = [];
@@ -108,7 +119,9 @@ export async function getAnalyticsSummary(_req: Request, res: Response) {
     dailyVolume.push({
       label: day.toFormat('ccc'),
       date: day.toFormat('yyyy-LL-dd'),
-      count: appointments.filter((a) => a.slot_start >= start && a.slot_start <= end && a.slot_start >= sevenDaysAgo).length,
+      count: appointments.filter(
+        (a) => a.slot_start >= start && a.slot_start <= end && a.slot_start >= sevenDaysAgo
+      ).length,
     });
   }
 
