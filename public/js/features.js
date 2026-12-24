@@ -141,3 +141,73 @@ if (pCanvas && pCanvas.getContext) {
   };
   drawFrame();
 }
+
+
+// 5. Particle Portrait Emblem (/features)
+const pCanvas = document.getElementById('particlePortraitCanvas');
+if (pCanvas && pCanvas.getContext) {
+  const ctx = pCanvas.getContext('2d');
+  const W = pCanvas.width;
+  const H = pCanvas.height;
+  const pts = [];
+
+  // Build medical cross + pulse silhouette points
+  for (let x = 88; x <= 152; x += 7) {
+    for (let y = 24; y <= 106; y += 7) {
+      const inVert = x >= 110 && x <= 130;
+      const inHoriz = y >= 54 && y <= 76;
+      if (inVert || inHoriz) {
+        pts.push({
+          ox: x,
+          oy: y,
+          x,
+          y,
+          vx: 0,
+          vy: 0,
+          color: inVert && inHoriz ? '#34d399' : '#6ee7b7',
+        });
+      }
+    }
+  }
+
+  let mx = -999;
+  let my = -999;
+  pCanvas.addEventListener('mousemove', (e) => {
+    const r = pCanvas.getBoundingClientRect();
+    mx = ((e.clientX - r.left) / r.width) * W;
+    my = ((e.clientY - r.top) / r.height) * H;
+  });
+  pCanvas.addEventListener('mouseleave', () => {
+    mx = -999;
+    my = -999;
+  });
+
+  const reduced =
+    window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  const drawFrame = () => {
+    ctx.clearRect(0, 0, W, H);
+    for (const p of pts) {
+      if (!reduced) {
+        const dx = p.x - mx;
+        const dy = p.y - my;
+        const dist = Math.hypot(dx, dy);
+        if (dist < 42 && dist > 0.1) {
+          const force = (42 - dist) / 42;
+          p.vx += (dx / dist) * force * 2.4;
+          p.vy += (dy / dist) * force * 2.4;
+        }
+        p.vx += (p.ox - p.x) * 0.08;
+        p.vy += (p.oy - p.y) * 0.08;
+        p.vx *= 0.82;
+        p.vy *= 0.82;
+        p.x += p.vx;
+        p.y += p.vy;
+      }
+      ctx.fillStyle = p.color;
+      ctx.fillRect(p.x - 2, p.y - 2, 4, 4);
+    }
+    if (!reduced) requestAnimationFrame(drawFrame);
+  };
+  drawFrame();
+}
