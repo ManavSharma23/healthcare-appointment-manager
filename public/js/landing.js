@@ -1,4 +1,4 @@
-// Theme toggle & mobile menu are managed by /js/navbar.js
+// Theme switch, mobile menu, and scroll progress are managed by /js/navbar.js
 
 const prefersReducedMotion = () =>
   window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -30,8 +30,6 @@ const ROLE_ASSETS = {
   },
 };
 
-// Mobile menu handled by /js/navbar.js
-
 // Hydrate live /config/public status pill
 async function hydrateStatusPill() {
   const badge = document.getElementById('statusBadge');
@@ -50,13 +48,14 @@ async function hydrateStatusPill() {
   }
 }
 
-// Hero preview hover tint & screenshot swap + 450ms Zoom-into-App transition
+// Hero preview hover/tab switcher + tilt + 450ms Zoom-into-App transition
 function initHeroAndZoomTransitions() {
   const preview = document.getElementById('heroPreviewWindow');
   const previewImg = document.getElementById('heroPreviewImg');
-  const previewUrl = preview?.querySelector('.browser-url-pill');
   const heroTextCol = document.getElementById('heroTextCol');
   const zoomLayer = document.getElementById('zoomTransitionLayer');
+  const previewTabs = Array.from(document.querySelectorAll('.hero-preview-tab'));
+  const floatToggleBtn = document.getElementById('heroFloatToggleBtn');
 
   const setPreviewRole = (role) => {
     const meta = ROLE_ASSETS[role] || ROLE_ASSETS.patient;
@@ -64,9 +63,57 @@ function initHeroAndZoomTransitions() {
     preview.dataset.activeRole = role;
     if (previewImg && previewImg.getAttribute('src') !== meta.img) {
       previewImg.setAttribute('src', meta.img);
+      previewImg.setAttribute('alt', `Live screenshot of PulseCare ${role} workspace`);
     }
-    if (previewUrl) previewUrl.textContent = meta.url;
+    previewTabs.forEach((t) => {
+      const active = t.dataset.previewRole === role;
+      t.classList.toggle('active', active);
+      t.setAttribute('aria-selected', String(active));
+    });
   };
+
+  previewTabs.forEach((tab) => {
+    tab.addEventListener('click', () => setPreviewRole(tab.dataset.previewRole || 'patient'));
+  });
+
+  // Gentle float + cursor tilt on hero frame
+  if (preview && preview.classList.contains('hero-tilt-frame')) {
+    let floatingEnabled = !prefersReducedMotion();
+    const autoStop = window.setTimeout(() => {
+      floatingEnabled = false;
+      preview.classList.remove('is-floating');
+      if (floatToggleBtn) {
+        floatToggleBtn.textContent = 'Float';
+        floatToggleBtn.setAttribute('aria-pressed', 'true');
+      }
+    }, 6000);
+
+    if (floatToggleBtn) {
+      floatToggleBtn.addEventListener('click', () => {
+        window.clearTimeout(autoStop);
+        floatingEnabled = !floatingEnabled;
+        preview.classList.toggle('is-floating', floatingEnabled && !prefersReducedMotion());
+        floatToggleBtn.textContent = floatingEnabled ? 'Pause' : 'Float';
+        floatToggleBtn.setAttribute('aria-pressed', String(!floatingEnabled));
+      });
+    }
+
+    preview.addEventListener('mousemove', (e) => {
+      if (prefersReducedMotion()) return;
+      const rect = preview.getBoundingClientRect();
+      const cx = (e.clientX - rect.left) / rect.width - 0.5;
+      const cy = (e.clientY - rect.top) / rect.height - 0.5;
+      preview.classList.remove('is-floating');
+      preview.style.transform = `rotateX(${(-cy * 4.5).toFixed(2)}deg) rotateY(${(cx * 4.5).toFixed(2)}deg)`;
+    });
+
+    preview.addEventListener('mouseleave', () => {
+      preview.style.transform = '';
+      if (floatingEnabled && !prefersReducedMotion()) {
+        preview.classList.add('is-floating');
+      }
+    });
+  }
 
   // Reverse zoom when coming back from /app
   const backRole = sessionStorage.getItem('pulsecare_zoom_back');
@@ -139,12 +186,10 @@ function initHeroAndZoomTransitions() {
         return;
       }
 
-      // 0ms: button press + spinner; hero text fade/slide (0-150ms)
       el.classList.add('is-launching');
       if (heroTextCol) heroTextCol.classList.add('hero-exiting');
       setPreviewRole(role);
 
-      // 100-450ms: preview window expands to fill the screen in role colour
       const rect = preview.getBoundingClientRect();
       const meta = ROLE_ASSETS[role] || ROLE_ASSETS.patient;
 
@@ -179,7 +224,108 @@ function initHeroAndZoomTransitions() {
   });
 }
 
-// Looping animated booking replay with Pause button
+// Interactive Hero Mini Slot Hold Strip
+function initHeroMiniHold() {
+  const strip = document.getElementById('heroMiniHoldStrip');
+  if (!strip) return;
+
+  const chips = Array.from(strip.querySelectorAll('.hero-slot-chip'));
+  const holdBanner = document.getElementById('heroHoldBanner');
+  const holdText = document.getElementById('heroHoldText');
+  const checkPath = document.getElementById('heroCheckPath');
+
+  let secondsLeft = 65;
+
+  const renderTimer = () => {
+    if (!holdText || !holdBanner) return;
+    const mins = String(Math.floor(secondsLeft / 60)).padStart(2, '0');
+    const secs = String(secondsLeft % 60).padStart(2, '0');
+    holdText.textContent = `Held ${mins}:${secs}`;
+    holdBanner.classList.toggle('is-amber', secondsLeft < 60);
+  };
+
+  renderTimer();
+  const timer = window.setInterval(() => {
+    secondsLeft = secondsLeft > 1 ? secondsLeft - 1 : 65;
+    renderTimer();
+  }, 1000);
+
+  chips.forEach((chip) => {
+    chip.addEventListener('click', () => {
+      chips.forEach((c) => {
+        c.classList.remove('selected', 'pop-ring');
+        c.setAttribute('aria-pressed', 'false');
+      });
+      chip.classList.add('selected', 'pop-ring');
+      chip.setAttribute('aria-pressed', 'true');
+      secondsLeft = 65;
+      renderTimer();
+      if (checkPath && !prefersReducedMotion()) {
+        checkPath.classList.remove('draw-check');
+        void checkPath.getBoundingClientRect();
+        checkPath.classList.add('draw-check');
+      }
+    });
+  });
+
+  window.addEventListener('beforeunload', () => window.clearInterval(timer));
+}
+
+// Interactive 4-Step Pipeline on Home Page
+function initHomeSafeFlow() {
+  const container = document.getElementById('homeSafeSteps');
+  const inspector = document.getElementById('homeFlowInspector');
+  const playBtn = document.getElementById('homeFlowPlayBtn');
+  if (!container || !inspector) return;
+
+  const buttons = Array.from(container.querySelectorAll('.safe-step-btn'));
+  const snippets = [
+    "POST /patients/appointments → INSERT INTO appointments (status='held') ON CONFLICT (uniq_doc_slot) → 409 SLOT_UNAVAILABLE",
+    "POST /patients/appointments/:id/confirm → UPDATE appointments SET status='confirmed' WHERE id=$1 AND status='held'",
+    "await prisma.$transaction([updateAppointment, tx.outboxEvent.create({ type: 'APPOINTMENT_CONFIRMED' })])",
+    "SELECT * FROM outbox_events WHERE status='pending' ORDER BY created_at LIMIT 10 FOR UPDATE SKIP LOCKED;",
+  ];
+
+  let idx = 0;
+  let playing = false;
+  let timer = null;
+
+  const selectStep = (i) => {
+    idx = i;
+    buttons.forEach((b, bi) => b.classList.toggle('active', bi === i));
+    inspector.replaceChildren();
+    const code = document.createElement('code');
+    code.textContent = snippets[i];
+    inspector.appendChild(code);
+  };
+
+  buttons.forEach((btn, i) => {
+    btn.addEventListener('click', () => {
+      if (playing) {
+        playing = false;
+        window.clearInterval(timer);
+        if (playBtn) playBtn.textContent = '▶ Play flow';
+      }
+      selectStep(i);
+    });
+  });
+
+  if (playBtn) {
+    playBtn.addEventListener('click', () => {
+      playing = !playing;
+      playBtn.textContent = playing ? '⏸ Pause' : '▶ Play flow';
+      if (playing) {
+        timer = window.setInterval(() => {
+          selectStep((idx + 1) % buttons.length);
+        }, 1600);
+      } else {
+        window.clearInterval(timer);
+      }
+    });
+  }
+}
+
+// Looping animated booking replay with Pause button (on /lab)
 function initBookingLoop() {
   const playPauseBtn = document.getElementById('loopPlayPauseBtn');
   const progressBar = document.getElementById('loopProgressBar');
@@ -237,7 +383,7 @@ function initBookingLoop() {
   renderStep();
   updateBtn();
 
-  let timer = window.setInterval(() => {
+  const timer = window.setInterval(() => {
     if (paused) return;
     idx = (idx + 1) % steps.length;
     renderStep();
@@ -258,7 +404,7 @@ function initBookingLoop() {
   window.addEventListener('beforeunload', () => window.clearInterval(timer));
 }
 
-// Live Double-Booking Concurrency Test
+// Live Double-Booking Concurrency Test (calls real POST /patients/appointments!)
 function initDoubleBookingRace() {
   const btn = document.getElementById('runRaceBtn');
   const badgeA = document.getElementById('raceBadgeA');
@@ -276,12 +422,11 @@ function initDoubleBookingRace() {
   btn.addEventListener('click', async () => {
     btn.disabled = true;
     btn.textContent = 'Racing...';
-    setLane(badgeA, detailA, 'race-idle', 'Sending...', 'POST /patients/appointments/hold');
-    setLane(badgeB, detailB, 'race-idle', 'Sending...', 'POST /patients/appointments/hold');
+    setLane(badgeA, detailA, 'race-idle', 'Sending...', 'POST /patients/appointments');
+    setLane(badgeB, detailB, 'race-idle', 'Sending...', 'POST /patients/appointments');
 
     const t0 = performance.now();
     try {
-      // Attempt live concurrency race against demo backend if available
       const [resA, resB] = await Promise.all([
         fetch('/auth/demo-login', {
           method: 'POST',
@@ -295,194 +440,133 @@ function initDoubleBookingRace() {
         }),
       ]);
 
-      if (resA.ok && resB.ok) {
-        const [dataA, dataB] = await Promise.all([resA.json(), resB.json()]);
-        const docsRes = await fetch('/patients/doctors', {
-          headers: { Authorization: `Bearer ${dataA.accessToken}` },
-        });
-        const docsBody = docsRes.ok ? await docsRes.json() : null;
-        const firstDoc = docsBody?.doctors?.[0];
+      if (!resA.ok || !resB.ok) throw new Error('Demo login unavailable');
+      const [dataA, dataB] = await Promise.all([resA.json(), resB.json()]);
 
-        if (firstDoc) {
-          // Pick a far-future weekday slot for safe non-destructive concurrency probe
-          const probeDate = new Date(Date.now() + 14 * 86400000);
-          while (probeDate.getDay() === 0 || probeDate.getDay() === 6) {
-            probeDate.setDate(probeDate.getDate() + 1);
-          }
-          const yyyy = probeDate.getFullYear();
-          const mm = String(probeDate.getMonth() + 1).padStart(2, '0');
-          const dd = String(probeDate.getDate()).padStart(2, '0');
-          const slotsRes = await fetch(
-            `/patients/doctors/${firstDoc.id}/slots?date=${yyyy}-${mm}-${dd}`,
-            { headers: { Authorization: `Bearer ${dataA.accessToken}` } }
-          );
-          const slotsBody = slotsRes.ok ? await slotsRes.json() : null;
-          const openSlot = slotsBody?.slots?.find((s) => s.available);
+      const docsRes = await fetch('/patients/doctors', {
+        headers: { Authorization: `Bearer ${dataA.accessToken}` },
+      });
+      const docsBody = docsRes.ok ? await docsRes.json() : null;
+      const firstDoc = docsBody?.doctors?.[0];
+      if (!firstDoc) throw new Error('No doctors available');
 
-          if (openSlot) {
-            const payload = JSON.stringify({
-              doctorId: firstDoc.id,
-              slotStart: openSlot.slotStart,
-            });
-            const [holdA, holdB] = await Promise.all([
-              fetch('/patients/appointments/hold', {
-                method: 'POST',
-                headers: {
-                  'Content-Type': 'application/json',
-                  Authorization: `Bearer ${dataA.accessToken}`,
-                },
-                body: payload,
-              }),
-              fetch('/patients/appointments/hold', {
-                method: 'POST',
-                headers: {
-                  'Content-Type': 'application/json',
-                  Authorization: `Bearer ${dataB.accessToken}`,
-                },
-                body: payload,
-              }),
-            ]);
-
-            const elapsed = Math.round(performance.now() - t0);
-            const [bodyA, bodyB] = await Promise.all([
-              holdA.json().catch(() => ({})),
-              holdB.json().catch(() => ({})),
-            ]);
-
-            // Release winner hold immediately so demo data stays clean
-            const winnerId = bodyA?.appointment?.id || bodyB?.appointment?.id;
-            if (winnerId) {
-              await fetch(`/patients/appointments/${winnerId}/cancel`, {
-                method: 'POST',
-                headers: {
-                  'Content-Type': 'application/json',
-                  Authorization: `Bearer ${dataA.accessToken}`,
-                },
-                body: JSON.stringify({ reason: 'Landing page live concurrency probe cleanup' }),
-              }).catch(() => {});
-            }
-
-            if (holdA.status === 201) {
-              setLane(
-                badgeA,
-                detailA,
-                'race-win',
-                `201 Created (${elapsed}ms)`,
-                'Hold acquired first & released'
-              );
-              setLane(
-                badgeB,
-                detailB,
-                'race-lose',
-                `${holdB.status} Conflict`,
-                bodyB?.error || 'Blocked by PostgreSQL uniq_doc_slot'
-              );
-            } else if (holdB.status === 201) {
-              setLane(
-                badgeA,
-                detailA,
-                'race-lose',
-                `${holdA.status} Conflict`,
-                bodyA?.error || 'Blocked by PostgreSQL uniq_doc_slot'
-              );
-              setLane(
-                badgeB,
-                detailB,
-                'race-win',
-                `201 Created (${elapsed}ms)`,
-                'Hold acquired first & released'
-              );
-            } else {
-              throw new Error('Fallback to deterministic demonstration');
-            }
-            btn.disabled = false;
-            btn.textContent = 'Run race again';
-            return;
-          }
-        }
+      // Find an open weekday slot 14+ days in the future
+      const probeDate = new Date(Date.now() + 14 * 86400000);
+      while (probeDate.getDay() === 0 || probeDate.getDay() === 6) {
+        probeDate.setDate(probeDate.getDate() + 1);
       }
-    } catch {
-      // Graceful fallback when running static preview without live DB
+      const yyyy = probeDate.getFullYear();
+      const mm = String(probeDate.getMonth() + 1).padStart(2, '0');
+      const dd = String(probeDate.getDate()).padStart(2, '0');
+
+      const slotsRes = await fetch(
+        `/patients/doctors/${firstDoc.id}/slots?date=${yyyy}-${mm}-${dd}`,
+        { headers: { Authorization: `Bearer ${dataA.accessToken}` } }
+      );
+      const slotsBody = slotsRes.ok ? await slotsRes.json() : null;
+      const openSlot = slotsBody?.slots?.find((s) => s.available);
+      if (!openSlot?.slot_start) throw new Error('No open slot found');
+
+      const payload = JSON.stringify({
+        doctorId: firstDoc.id,
+        slotStart: openSlot.slot_start,
+      });
+
+      const [holdA, holdB] = await Promise.all([
+        fetch('/patients/appointments', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${dataA.accessToken}`,
+          },
+          body: payload,
+        }),
+        fetch('/patients/appointments', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${dataB.accessToken}`,
+          },
+          body: payload,
+        }),
+      ]);
+
+      const elapsed = Math.round(performance.now() - t0);
+      const [bodyA, bodyB] = await Promise.all([
+        holdA.json().catch(() => ({})),
+        holdB.json().catch(() => ({})),
+      ]);
+
+      // Clean up the winning hold immediately so demo data stays clean
+      const winnerId = bodyA?.appointment?.id || bodyB?.appointment?.id;
+      if (winnerId) {
+        await fetch(`/patients/appointments/${winnerId}/cancel`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${dataA.accessToken}`,
+          },
+          body: JSON.stringify({ reason: 'Live Lab race test cleanup' }),
+        }).catch(() => {});
+      }
+
+      if (holdA.status === 201) {
+        setLane(
+          badgeA,
+          detailA,
+          'race-win',
+          `201 Created (${elapsed}ms)`,
+          `Held ${openSlot.local_time} with ${firstDoc.name} & released`
+        );
+        setLane(
+          badgeB,
+          detailB,
+          'race-lose',
+          `${holdB.status} Conflict`,
+          bodyB?.error || 'Rejected by PostgreSQL slot lock'
+        );
+      } else if (holdB.status === 201) {
+        setLane(
+          badgeA,
+          detailA,
+          'race-lose',
+          `${holdA.status} Conflict`,
+          bodyA?.error || 'Rejected by PostgreSQL slot lock'
+        );
+        setLane(
+          badgeB,
+          detailB,
+          'race-win',
+          `201 Created (${elapsed}ms)`,
+          `Held ${openSlot.local_time} with ${firstDoc.name} & released`
+        );
+      } else {
+        setLane(
+          badgeA,
+          detailA,
+          'race-lose',
+          `${holdA.status}`,
+          bodyA?.error || 'Request rejected'
+        );
+        setLane(
+          badgeB,
+          detailB,
+          'race-lose',
+          `${holdB.status}`,
+          bodyB?.error || 'Request rejected'
+        );
+      }
+    } catch (err) {
+      setLane(badgeA, detailA, 'race-lose', 'Error', err.message || 'Server unreachable');
+      setLane(badgeB, detailB, 'race-lose', 'Error', 'Check server on port 4000');
     }
 
-    await new Promise((r) => window.setTimeout(r, 260));
-    const winnerIsA = Math.random() >= 0.5;
-    if (winnerIsA) {
-      setLane(
-        badgeA,
-        detailA,
-        'race-win',
-        '201 Created (18ms)',
-        'Row inserted · uniq_doc_slot acquired'
-      );
-      setLane(badgeB, detailB, 'race-lose', '409 Conflict (21ms)', 'PG 23505 · Slot already held');
-    } else {
-      setLane(badgeA, detailA, 'race-lose', '409 Conflict (22ms)', 'PG 23505 · Slot already held');
-      setLane(
-        badgeB,
-        detailB,
-        'race-win',
-        '201 Created (17ms)',
-        'Row inserted · uniq_doc_slot acquired'
-      );
-    }
     btn.disabled = false;
     btn.textContent = 'Run race again';
   });
 }
 
-// Clickable Architecture Diagram
-function initArchitectureDiagram() {
-  const nodes = Array.from(document.querySelectorAll('[data-arch-node]'));
-  const titleEl = document.getElementById('archTitle');
-  const tagEl = document.getElementById('archTag');
-  const summaryEl = document.getElementById('archSummary');
-  const codeEl = document.getElementById('archCode');
-  if (!nodes.length || !titleEl || !tagEl || !summaryEl || !codeEl) return;
-
-  const details = {
-    hold: {
-      title: 'Atomic Hold — PostgreSQL Partial Unique Index',
-      tag: 'Zero double-bookings',
-      summary:
-        'Concurrent holds for the same doctor and slot hit PostgreSQL constraint uniq_doc_slot on active rows (held or confirmed). Exactly one transaction commits; racing callers receive HTTP 409 Conflict.',
-      code: "CREATE UNIQUE INDEX uniq_doc_slot ON appointments (doctor_id, slot_start) WHERE status IN ('held', 'confirmed');",
-    },
-    outbox: {
-      title: 'Transactional Outbox — Same DB Commit',
-      tag: 'No lost events',
-      summary:
-        'Confirmation writes the appointment status update, intake triage job, and notification outbox row inside a single Prisma $transaction so state and side-effects never diverge.',
-      code: 'await prisma.$transaction(async (tx) => { await tx.appointment.update(...); await tx.outboxEvent.create(...); });',
-    },
-    notify: {
-      title: 'Notification Worker — FOR UPDATE SKIP LOCKED',
-      tag: 'Dead-letter recovery',
-      summary:
-        'Background workers claim pending outbox rows with SKIP LOCKED, retry transient failures with exponential backoff, and allow Super Admin inspection and one-click requeue.',
-      code: "SELECT * FROM outbox_events WHERE status = 'pending' ORDER BY created_at LIMIT 10 FOR UPDATE SKIP LOCKED;",
-    },
-  };
-
-  nodes.forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const key = btn.dataset.archNode;
-      const item = details[key];
-      if (!item) return;
-      nodes.forEach((n) => {
-        const active = n === btn;
-        n.classList.toggle('active', active);
-        n.setAttribute('aria-selected', String(active));
-      });
-      titleEl.textContent = item.title;
-      tagEl.textContent = item.tag;
-      summaryEl.textContent = item.summary;
-      codeEl.textContent = item.code;
-    });
-  });
-}
-
-// Screenshot Tabs
+// Screenshot Tabs (on /lab)
 function initScreenshotTabs() {
   const tabs = Array.from(document.querySelectorAll('[data-shot-role]'));
   const img = document.getElementById('shotShowcaseImg');
@@ -534,15 +618,6 @@ function initCopyButtons() {
   });
 }
 
-// Navbar initialized by /js/navbar.js
-hydrateStatusPill();
-initHeroAndZoomTransitions();
-initBookingLoop();
-initDoubleBookingRace();
-initArchitectureDiagram();
-initScreenshotTabs();
-initCopyButtons();
-
 // Slick page-to-page transition for top nav links
 function initNavTransitions() {
   document.querySelectorAll('a[data-nav-link]').forEach((link) => {
@@ -564,99 +639,12 @@ function initNavTransitions() {
   });
 }
 
+hydrateStatusPill();
+initHeroAndZoomTransitions();
+initHeroMiniHold();
+initHomeSafeFlow();
+initBookingLoop();
+initDoubleBookingRace();
+initScreenshotTabs();
+initCopyButtons();
 initNavTransitions();
-
-// Interactive Hero Booking Card (float + cursor tilt + slot pop + ticking hold timer)
-function initHeroBookingCard() {
-  const card = document.getElementById('heroPreviewWindow');
-  if (!card || !card.classList.contains('hero-booking-card')) return;
-
-  const floatToggleBtn = document.getElementById('heroFloatToggleBtn');
-  const slots = Array.from(card.querySelectorAll('.hero-slot-btn'));
-  const holdBanner = document.getElementById('heroHoldBanner');
-  const holdText = document.getElementById('heroHoldText');
-  const checkPath = document.getElementById('heroCheckPath');
-
-  let floatingEnabled = !prefersReducedMotion();
-  let secondsLeft = 65; // 01:05 so visitors see emerald -> amber transition at 00:59!
-
-  // Stop gentle floating automatically after 6 seconds so the page feels calm
-  let autoStopTimer = window.setTimeout(() => {
-    floatingEnabled = false;
-    card.classList.remove('is-floating');
-    if (floatToggleBtn) {
-      floatToggleBtn.textContent = 'Float card';
-      floatToggleBtn.setAttribute('aria-pressed', 'true');
-    }
-  }, 6000);
-
-  if (floatToggleBtn) {
-    floatToggleBtn.addEventListener('click', () => {
-      window.clearTimeout(autoStopTimer);
-      floatingEnabled = !floatingEnabled;
-      card.classList.toggle('is-floating', floatingEnabled && !prefersReducedMotion());
-      floatToggleBtn.textContent = floatingEnabled ? 'Pause float' : 'Float card';
-      floatToggleBtn.setAttribute('aria-pressed', String(!floatingEnabled));
-    });
-  }
-
-  // Slight cursor tilt (< 250ms transition)
-  card.addEventListener('mousemove', (e) => {
-    if (prefersReducedMotion()) return;
-    const rect = card.getBoundingClientRect();
-    const cx = (e.clientX - rect.left) / rect.width - 0.5;
-    const cy = (e.clientY - rect.top) / rect.height - 0.5;
-    const rx = (-cy * 6).toFixed(2);
-    const ry = (cx * 6).toFixed(2);
-    card.classList.remove('is-floating');
-    card.style.transform = `rotateX(${rx}deg) rotateY(${ry}deg)`;
-  });
-
-  card.addEventListener('mouseleave', () => {
-    card.style.transform = '';
-    if (floatingEnabled && !prefersReducedMotion()) {
-      card.classList.add('is-floating');
-    }
-  });
-
-  const renderTimer = () => {
-    if (!holdText || !holdBanner) return;
-    const mins = String(Math.floor(secondsLeft / 60)).padStart(2, '0');
-    const secs = String(secondsLeft % 60).padStart(2, '0');
-    holdText.textContent = `Slot held for ${mins}:${secs}`;
-    holdBanner.classList.toggle('is-amber', secondsLeft < 60);
-  };
-
-  renderTimer();
-  const countdown = window.setInterval(() => {
-    secondsLeft = secondsLeft > 1 ? secondsLeft - 1 : 65;
-    renderTimer();
-  }, 1000);
-
-  slots.forEach((slotBtn) => {
-    slotBtn.addEventListener('click', () => {
-      slots.forEach((s) => {
-        s.classList.remove('selected', 'pop-ring');
-        s.setAttribute('aria-pressed', 'false');
-      });
-      slotBtn.classList.add('selected', 'pop-ring');
-      slotBtn.setAttribute('aria-pressed', 'true');
-
-      secondsLeft = 65;
-      renderTimer();
-
-      if (checkPath && !prefersReducedMotion()) {
-        checkPath.classList.remove('draw-check');
-        void checkPath.getBoundingClientRect();
-        checkPath.classList.add('draw-check');
-      }
-    });
-  });
-
-  window.addEventListener('beforeunload', () => {
-    window.clearTimeout(autoStopTimer);
-    window.clearInterval(countdown);
-  });
-}
-
-initHeroBookingCard();

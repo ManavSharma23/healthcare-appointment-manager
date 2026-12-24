@@ -184,54 +184,93 @@
             <article class="card stack-sm" id="secAccessCard">
               <div class="list-card-top">
                 <h2 style="margin: 0">Who can do what</h2>
-                <span class="muted" style="font-size: 0.78rem">Hover a role column</span>
+                <span class="muted" style="font-size: 0.78rem">Hover a role to highlight it</span>
               </div>
               <div class="table-wrap">
-                <table class="data-table sec-access-table" id="secAccessTable">
+                <table class="data-table sec-access-table sec-rbac-matrix" id="secAccessTable">
                   <thead>
                     <tr>
-                      <th>Capability</th>
-                      <th data-role-col="1">Patient</th>
-                      <th data-role-col="2">Doctor</th>
-                      <th data-role-col="3">Admin</th>
-                      <th data-role-col="4">Super Admin</th>
+                      <th></th>
+                      <th data-role-col="1">
+                        <div class="rbac-role-head">
+                          <span class="rbac-avatar rbac-p">P</span>
+                          <strong>Patient</strong>
+                          <span>1 of 5</span>
+                        </div>
+                      </th>
+                      <th data-role-col="2">
+                        <div class="rbac-role-head">
+                          <span class="rbac-avatar rbac-d">D</span>
+                          <strong>Doctor</strong>
+                          <span>2 of 5</span>
+                        </div>
+                      </th>
+                      <th data-role-col="3">
+                        <div class="rbac-role-head">
+                          <span class="rbac-avatar rbac-a">A</span>
+                          <strong>Admin</strong>
+                          <span>2 of 5</span>
+                        </div>
+                      </th>
+                      <th data-role-col="4">
+                        <div class="rbac-role-head">
+                          <span class="rbac-avatar rbac-sa">SA</span>
+                          <strong>Super Admin</strong>
+                          <span>3 of 5</span>
+                        </div>
+                      </th>
                     </tr>
                   </thead>
                   <tbody>
                     <tr>
-                      <td>Book &amp; hold visits</td>
-                      <td data-role-col="1"><span class="sec-check-pop">✓</span></td>
-                      <td data-role-col="2">–</td>
-                      <td data-role-col="3">–</td>
-                      <td data-role-col="4">–</td>
+                      <td>
+                        <strong>Book &amp; hold visits</strong>
+                        <div class="rbac-sub">Scheduling</div>
+                      </td>
+                      <td data-role-col="1"><span class="sec-check-pop rbac-chk-p">✓</span></td>
+                      <td data-role-col="2"><span class="rbac-dot">•</span></td>
+                      <td data-role-col="3"><span class="rbac-dot">•</span></td>
+                      <td data-role-col="4"><span class="rbac-dot">•</span></td>
                     </tr>
                     <tr>
-                      <td>Clinical notes &amp; prescriptions</td>
-                      <td data-role-col="1">–</td>
-                      <td data-role-col="2"><span class="sec-check-pop">✓</span></td>
-                      <td data-role-col="3">–</td>
-                      <td data-role-col="4">–</td>
+                      <td>
+                        <strong>Clinical notes &amp; prescriptions</strong>
+                        <div class="rbac-sub">Care</div>
+                      </td>
+                      <td data-role-col="1"><span class="rbac-dot">•</span></td>
+                      <td data-role-col="2"><span class="sec-check-pop rbac-chk-d">✓</span></td>
+                      <td data-role-col="3"><span class="rbac-dot">•</span></td>
+                      <td data-role-col="4"><span class="rbac-dot">•</span></td>
                     </tr>
                     <tr>
-                      <td>Clinic insights &amp; analytics</td>
-                      <td data-role-col="1">–</td>
-                      <td data-role-col="2"><span class="sec-check-pop">✓</span></td>
-                      <td data-role-col="3"><span class="sec-check-pop">✓</span></td>
-                      <td data-role-col="4"><span class="sec-check-pop">✓</span></td>
+                      <td>
+                        <strong>Clinic insights &amp; analytics</strong>
+                        <div class="rbac-sub">Reporting</div>
+                      </td>
+                      <td data-role-col="1"><span class="rbac-dot">•</span></td>
+                      <td data-role-col="2"><span class="sec-check-pop rbac-chk-d">✓</span></td>
+                      <td data-role-col="3"><span class="sec-check-pop rbac-chk-a">✓</span></td>
+                      <td data-role-col="4"><span class="sec-check-pop rbac-chk-sa">✓</span></td>
                     </tr>
                     <tr>
-                      <td>Add doctors, plan leave</td>
-                      <td data-role-col="1">–</td>
-                      <td data-role-col="2">–</td>
-                      <td data-role-col="3"><span class="sec-check-pop">✓</span></td>
-                      <td data-role-col="4"><span class="sec-check-pop">✓</span></td>
+                      <td>
+                        <strong>Add doctors, plan leave</strong>
+                        <div class="rbac-sub">Operations</div>
+                      </td>
+                      <td data-role-col="1"><span class="rbac-dot">•</span></td>
+                      <td data-role-col="2"><span class="rbac-dot">•</span></td>
+                      <td data-role-col="3"><span class="sec-check-pop rbac-chk-a">✓</span></td>
+                      <td data-role-col="4"><span class="sec-check-pop rbac-chk-sa">✓</span></td>
                     </tr>
                     <tr>
-                      <td>Config, audit, kill-switches</td>
-                      <td data-role-col="1">–</td>
-                      <td data-role-col="2">–</td>
-                      <td data-role-col="3">–</td>
-                      <td data-role-col="4"><span class="sec-check-pop">✓</span></td>
+                      <td>
+                        <strong>Config, audit, kill-switches</strong>
+                        <div class="rbac-sub">System</div>
+                      </td>
+                      <td data-role-col="1"><span class="rbac-dot">•</span></td>
+                      <td data-role-col="2"><span class="rbac-dot">•</span></td>
+                      <td data-role-col="3"><span class="rbac-dot">•</span></td>
+                      <td data-role-col="4"><span class="sec-check-pop rbac-chk-sa">✓</span></td>
                     </tr>
                   </tbody>
                 </table>

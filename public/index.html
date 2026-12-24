@@ -121,9 +121,7 @@
       <section class="landing-hero">
         <div class="container landing-hero-grid">
           <div id="heroTextCol" class="landing-hero-copy">
-            <div class="hero-pill-bar" id="statusBadge">
-              DEMO ENVIRONMENT · ASIA/KOLKATA · RULES-BASED TRIAGE
-            </div>
+            <div class="hero-pill-bar" id="statusBadge">Checking live API status...</div>
 
             <h1 class="landing-h1">
               <span class="hero-line-rise">Concurrency-safe</span>
@@ -167,48 +165,20 @@
               <a href="/lab" data-nav-link class="btn btn-ghost-light"> Try Live Lab </a>
             </div>
 
-            <p class="landing-disclaimer">
-              Portfolio demo only: not HIPAA-compliant and not intended for real medical advice or
-              real personal health data.
-            </p>
-          </div>
-
-          <!-- Interactive Floating & Tilting Booking Card -->
-          <div class="landing-hero-preview-col hero-booking-card-wrap">
-            <div
-              id="heroPreviewWindow"
-              class="hero-booking-card is-floating"
-              data-active-role="patient"
-            >
-              <div class="hero-booking-card-head">
-                <strong>Pick a time</strong>
-                <button
-                  id="heroFloatToggleBtn"
-                  type="button"
-                  class="hero-float-toggle"
-                  aria-pressed="false"
-                >
-                  Pause float
-                </button>
-              </div>
-
-              <div class="hero-slot-grid" role="group" aria-label="Interactive demo time slots">
-                <button type="button" class="hero-slot-btn" data-slot-time="10:00">10:00</button>
-                <button type="button" class="hero-slot-btn" data-slot-time="10:30">10:30</button>
-                <button
-                  type="button"
-                  class="hero-slot-btn selected"
-                  data-slot-time="11:30"
-                  aria-pressed="true"
-                >
-                  11:30
-                </button>
-                <button type="button" class="hero-slot-btn" data-slot-time="12:00">12:00</button>
-                <button type="button" class="hero-slot-btn" data-slot-time="12:30">12:30</button>
-                <button type="button" class="hero-slot-btn" data-slot-time="14:30">14:30</button>
-              </div>
-
-              <div id="heroHoldBanner" class="hero-hold-banner" role="status" aria-live="polite">
+            <!-- Interactive Mini Slot Hold Widget -->
+            <div class="hero-mini-hold-strip" id="heroMiniHoldStrip">
+              <span class="mini-hold-label">Try slot hold:</span>
+              <button type="button" class="hero-slot-chip" data-slot-time="10:00">10:00</button>
+              <button
+                type="button"
+                class="hero-slot-chip selected"
+                data-slot-time="11:30"
+                aria-pressed="true"
+              >
+                11:30
+              </button>
+              <button type="button" class="hero-slot-chip" data-slot-time="14:30">14:30</button>
+              <span id="heroHoldBanner" class="hero-hold-pill" role="status" aria-live="polite">
                 <svg class="hero-check-svg" viewBox="0 0 24 24" aria-hidden="true">
                   <polyline
                     id="heroCheckPath"
@@ -216,14 +186,82 @@
                     points="4 12 9.5 17.5 20 6.5"
                   />
                 </svg>
-                <span id="heroHoldText">Slot held for 01:05</span>
+                <span id="heroHoldText">Held 01:05</span>
+              </span>
+            </div>
+
+            <p class="landing-disclaimer">
+              Portfolio demo only: not HIPAA-compliant and not intended for real medical advice or
+              real personal health data.
+            </p>
+          </div>
+
+          <!-- Right: Real Interactive App Screenshot Browser Frame (Patient / Doctor / Admin) -->
+          <div class="landing-hero-preview-col hero-booking-card-wrap">
+            <div
+              id="heroPreviewWindow"
+              class="browser-frame hero-tilt-frame is-floating"
+              data-active-role="patient"
+            >
+              <div class="browser-frame-bar">
+                <div class="browser-dots" aria-hidden="true">
+                  <span class="dot-red"></span>
+                  <span class="dot-amber"></span>
+                  <span class="dot-green"></span>
+                </div>
+                <div class="hero-preview-tabs" role="tablist" aria-label="Preview workspace">
+                  <button
+                    type="button"
+                    class="hero-preview-tab active"
+                    data-preview-role="patient"
+                    role="tab"
+                    aria-selected="true"
+                  >
+                    Patient
+                  </button>
+                  <button
+                    type="button"
+                    class="hero-preview-tab"
+                    data-preview-role="doctor"
+                    role="tab"
+                    aria-selected="false"
+                  >
+                    Doctor
+                  </button>
+                  <button
+                    type="button"
+                    class="hero-preview-tab"
+                    data-preview-role="admin"
+                    role="tab"
+                    aria-selected="false"
+                  >
+                    Admin
+                  </button>
+                </div>
+                <button
+                  id="heroFloatToggleBtn"
+                  type="button"
+                  class="hero-float-toggle-dark"
+                  aria-pressed="false"
+                  title="Pause or resume card float"
+                >
+                  Pause
+                </button>
+              </div>
+              <div class="browser-frame-viewport">
+                <img
+                  id="heroPreviewImg"
+                  src="/assets/screenshots/patient.png"
+                  alt="Live screenshot of PulseCare Patient workspace"
+                  loading="eager"
+                />
               </div>
             </div>
           </div>
         </div>
       </section>
 
-      <!-- Tech Stack & Real Build / Test Badges -->
+      <!-- Tech Stack & Verified Badges -->
       <section class="landing-strip">
         <div class="container stack-sm">
           <div class="tech-pills-row" aria-label="Technology stack">
@@ -254,19 +292,35 @@
         </div>
       </section>
 
-      <!-- Role-based workspaces -->
+      <!-- Role-based workspaces with Real Thumbnails -->
       <section id="features" class="landing-section">
         <div class="container stack-md">
-          <div class="section-head">
-            <h2>Role-based workspaces</h2>
-            <p class="muted">One platform, a focused screen for each role.</p>
+          <div class="list-card-top" style="flex-wrap: wrap; gap: 0.75rem">
+            <div class="section-head">
+              <h2>Role-based workspaces</h2>
+              <p class="muted">
+                One platform, a focused screen for each role. Click any card to zoom right in.
+              </p>
+            </div>
+            <a href="/features" data-nav-link class="btn btn-secondary btn-sm"
+              >Explore all features →</a
+            >
           </div>
 
           <div class="workspace-cards-grid">
             <article class="workspace-card workspace-card-patient">
               <span class="workspace-accent-bar"></span>
+              <div class="workspace-thumb-wrap">
+                <img
+                  src="/assets/screenshots/patient.png"
+                  alt="Patient Scheduling workspace preview"
+                  loading="lazy"
+                />
+              </div>
               <h3>Patient Scheduling</h3>
-              <p class="muted">Find a doctor, hold a slot and share symptoms before the visit.</p>
+              <p class="muted">
+                Find a doctor, hold a slot with a live countdown, and share pre-visit symptoms.
+              </p>
               <div class="mini-tags">
                 <span>Atomic holds</span>
                 <span>.ics invites</span>
@@ -283,8 +337,18 @@
 
             <article class="workspace-card workspace-card-doctor">
               <span class="workspace-accent-bar"></span>
+              <div class="workspace-thumb-wrap">
+                <img
+                  src="/assets/screenshots/doctor.png"
+                  alt="Doctor Agenda workspace preview"
+                  loading="lazy"
+                />
+              </div>
               <h3>Doctor Agenda</h3>
-              <p class="muted">A daily view with intake triage labelled AI or rules-based.</p>
+              <p class="muted">
+                Day &amp; week calendar with intake triage labelled AI or rules-based, plus Rx
+                builder.
+              </p>
               <div class="mini-tags">
                 <span>Clinical notes</span>
                 <span>Prescriptions</span>
@@ -297,8 +361,17 @@
 
             <article class="workspace-card workspace-card-admin">
               <span class="workspace-accent-bar"></span>
+              <div class="workspace-thumb-wrap">
+                <img
+                  src="/assets/screenshots/admin.png"
+                  alt="Admin Operations workspace preview"
+                  loading="lazy"
+                />
+              </div>
               <h3>Admin Operations</h3>
-              <p class="muted">Add doctors, plan leave and watch the notification queue.</p>
+              <p class="muted">
+                Provision doctors, preview leave conflicts, and monitor the notification outbox.
+              </p>
               <div class="mini-tags">
                 <span>Shifts &amp; breaks</span>
                 <span>Conflict cancel</span>
@@ -311,9 +384,15 @@
 
             <article class="workspace-card workspace-card-superadmin">
               <span class="workspace-accent-bar"></span>
+              <div class="workspace-thumb-mini-panel">
+                <div class="mini-panel-row"><span>🔒 Elevated JWT</span><code>15m TTL</code></div>
+                <div class="mini-panel-row"><span>⚡ Kill-switches</span><code>Active</code></div>
+                <div class="mini-panel-row"><span>📋 Audit CSV</span><code>Sanitized</code></div>
+              </div>
               <h3>Super Admin &amp; Audit</h3>
               <p class="muted">
-                Short-lived elevated session for configuration, GDPR &amp; kill-switches.
+                Elevated 15-minute session for live overrides, session revocation, and config
+                rollback.
               </p>
               <div class="mini-tags">
                 <span>Signed JWT</span>
@@ -332,49 +411,65 @@
         </div>
       </section>
 
-      <!-- How a booking stays safe -->
+      <!-- Interactive "How a booking stays safe" Pipeline -->
       <section class="landing-section landing-section-alt">
         <div class="container stack-md">
           <div class="list-card-top" style="flex-wrap: wrap; gap: 0.75rem">
-            <h2>How a booking stays safe</h2>
-            <a href="/lab" data-nav-link class="btn btn-secondary btn-sm"
-              >Try live double-booking lab →</a
-            >
+            <div>
+              <h2 style="margin: 0">How a booking stays safe</h2>
+              <p class="muted" style="margin: 0.25rem 0 0">
+                Click any step or press Play to trace the database guarantee.
+              </p>
+            </div>
+            <div class="btn-group">
+              <button id="homeFlowPlayBtn" type="button" class="btn btn-emerald btn-sm">
+                ▶ Play flow
+              </button>
+              <a href="/architecture" data-nav-link class="btn btn-secondary btn-sm"
+                >Full architecture →</a
+              >
+            </div>
           </div>
-          <div class="safe-steps-grid">
-            <article class="safe-step-card">
+
+          <div class="safe-steps-grid" id="homeSafeSteps">
+            <button type="button" class="safe-step-card safe-step-btn active" data-flow-step="0">
               <div class="safe-step-line"></div>
               <div class="safe-step-head">
                 <span class="safe-step-num">1</span>
                 <h3>Hold</h3>
               </div>
-              <p class="muted">The slot is locked atomically.</p>
-            </article>
-            <article class="safe-step-card">
+              <p class="muted">The slot is locked atomically via <code>uniq_doc_slot</code>.</p>
+            </button>
+            <button type="button" class="safe-step-card safe-step-btn" data-flow-step="1">
               <div class="safe-step-line"></div>
               <div class="safe-step-head">
                 <span class="safe-step-num">2</span>
                 <h3>Confirm</h3>
               </div>
-              <p class="muted">Symptoms are added and the booking is saved.</p>
-            </article>
-            <article class="safe-step-card">
+              <p class="muted">Symptoms are attached and status moves to <code>confirmed</code>.</p>
+            </button>
+            <button type="button" class="safe-step-card safe-step-btn" data-flow-step="2">
               <div class="safe-step-line"></div>
               <div class="safe-step-head">
                 <span class="safe-step-num">3</span>
                 <h3>Outbox</h3>
               </div>
-              <p class="muted">The message is queued in the same transaction.</p>
-            </article>
-            <article class="safe-step-card">
+              <p class="muted">Email &amp; triage events enqueue in the same transaction.</p>
+            </button>
+            <button type="button" class="safe-step-card safe-step-btn" data-flow-step="3">
               <div class="safe-step-line"></div>
               <div class="safe-step-head">
                 <span class="safe-step-num">4</span>
                 <h3>Notify</h3>
               </div>
-              <p class="muted">Delivery runs with retries.</p>
-            </article>
+              <p class="muted">Worker drains queue with <code>SKIP LOCKED</code> and retries.</p>
+            </button>
           </div>
+
+          <pre
+            id="homeFlowInspector"
+            class="arch-code"
+          ><code>POST /patients/appointments → INSERT INTO appointments (status='held') ON CONFLICT → 409 SLOT_UNAVAILABLE</code></pre>
         </div>
       </section>
     </main>
