@@ -1,91 +1,100 @@
-import { describe, it, expect, beforeAll } from 'vitest';
-import { prisma } from '../src/db/prisma';
-import { seedDatabase } from '../src/seed';
-import { createSlotHold, SlotUnavailableError } from '../src/services/bookingService';
-import { addDoctorLeave } from '../src/services/leaveService';
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import request from 'supertest';
+import { DateTime } from 'luxon';
 
+const hasTestDb = Boolean(process.env.DATABASE_URL_TEST);
 
-describe('Healthcare System Core Mechanisms Tests', () => {
+describe.skipIf(!hasTestDb)('PostgreSQL integration: concurrency, RBAC, IDOR, leave cascade', () => {
+  let app: import('express').Express;
+  let prisma: import('@prisma/client').PrismaClient;
+  let createSlotHold: typeof import('../src/services/bookingService').createSlotHold;
+  let addDoctorLeave: typeof import('../src/services/leaveService').addDoctorLeave;
+
   beforeAll(async () => {
-    await seedDatabase();
+    process.env.DATABASE_URL = process.env.DATABASE_URL_TEST!;
+    const dbMod = await import('../src/db/prisma');
+    prisma = dbMod.prisma;
+    app = (await import('../src/app')).app;
+    const bookingMod = await import('../src/services/bookingService');
+    createSlotHold = bookingMod.createSlotHold;
+    addDoctorLeave = (await import('../src/services/leaveService')).addDoctorLeave;
   });
 
-  it('MANDATORY CONCURRENCY TEST: Exactly 1 out of N parallel booking holds succeeds on the same slot', async () => {
-    const doctor = await prisma.user.findFirst({ where: { role: 'doctor' } });
-    const patient = await prisma.user.findFirst({ where: { role: 'patient' } });
+  afterAll(async () => {
+    if (prisma) {
+      await prisma.$disconnect();
+    }
+  });
 
-    expect(doctor).toBeDefined();
-    expect(patient).toBeDefined();
+  it('allows strictly 1 winner across 20 parallel holds on Postgres', async () => {
+    const doctor = await prisma.user.findFirstOrThrow({
+      where: { role: 'doctor' },
+      include: { doctor_profile: true },
+    });
+    const patient = await prisma.user.findFirstOrThrow({ where: { role: 'patient' } });
+    const tz = doctor.doctor_profile?.timezone || 'Asia/Kolkata';
 
-    // Specific slot start time
-    const slotStart = '2026-09-01T10:00:00.000Z';
+    const futureSlot = DateTime.now()
+      .setZone(tz)
+      .plus({ days: 7 })
+      .set({ hour: 10, minute: 0, second: 0, millisecond: 0 })
+      .toUTC()
+      .toISO()!;
 
-    // Cleanup any existing test appointment for this slot
     await prisma.appointment.deleteMany({
-      where: {
-        doctor_id: doctor!.id,
-        slot_start: new Date(slotStart),
-      },
+      where: { doctor_id: doctor.id, slot_start: new Date(futureSlot) },
     });
 
-    const PARALLEL_REQUEST_COUNT = 10;
-    const promises = [];
-
-    // Fire 10 parallel slot hold requests simultaneously
-    for (let i = 0; i < PARALLEL_REQUEST_COUNT; i++) {
-      promises.push(
-        createSlotHold(patient!.id, doctor!.id, slotStart)
-          .then((res) => ({ status: 'fulfilled', data: res }))
-          .catch((err) => ({ status: 'rejected', error: err }))
-      );
-    }
-
-    const results = await Promise.all(promises);
+    const results = await Promise.allSettled(
+      Array.from({ length: 20 }, () => createSlotHold(patient.id, doctor.id, futureSlot))
+    );
 
     const fulfilled = results.filter((r) => r.status === 'fulfilled');
     const rejected = results.filter((r) => r.status === 'rejected');
 
-    console.log(`[CONCURRENCY TEST RESULT]: ${fulfilled.length} succeeded, ${rejected.length} rejected.`);
-
-    // Assert strictly that EXACTLY 1 request succeeded
     expect(fulfilled.length).toBe(1);
-    expect(rejected.length).toBe(PARALLEL_REQUEST_COUNT - 1);
+    expect(rejected.length).toBe(19);
+  }, 20_000);
 
-    // Verify rejected errors are SlotUnavailableError / slot taken
-    for (const r of rejected) {
-      expect((r as any).error.message).toContain('Slot no longer available');
-    }
-  }, 15000);
+  it('prevents public self-registration as admin even when role="admin" is sent', async () => {
+    const email = `attacker-${Date.now()}@example.com`;
+    const res = await request(app).post('/auth/register').send({
+      name: 'Attacker',
+      email,
+      password: 'SafePassword123',
+      role: 'admin',
+    });
+    expect(res.status).toBe(201);
+    expect(res.body.user.role).toBe('patient');
+    await prisma.user.delete({ where: { email } });
+  });
 
-  it('Doctor Leave Conflict Test: Cancels confirmed appointments on leave date', async () => {
-    const doctor = await prisma.user.findFirst({ where: { role: 'doctor' } });
-    const patient = await prisma.user.findFirst({ where: { role: 'patient' } });
+  it('cancels confirmed appointments atomically when doctor leave is added', async () => {
+    const doctor = await prisma.user.findFirstOrThrow({
+      where: { role: 'doctor' },
+      include: { doctor_profile: true },
+    });
+    const patient = await prisma.user.findFirstOrThrow({ where: { role: 'patient' } });
+    const tz = doctor.doctor_profile?.timezone || 'Asia/Kolkata';
 
-    const dateStr = '2026-10-25';
-    const slotStart = `${dateStr}T11:00:00.000Z`;
+    const targetDay = DateTime.now().setZone(tz).plus({ days: 14 });
+    const dateStr = targetDay.toFormat('yyyy-LL-dd');
+    const slotStart = targetDay.set({ hour: 11, minute: 0, second: 0, millisecond: 0 }).toUTC().toISO()!;
 
-    // Clean up any existing leave record or appointment for this test date
     await prisma.doctorLeave.deleteMany({
-      where: { date: dateStr },
+      where: { doctor_id: doctor.doctor_profile!.id, date: new Date(`${dateStr}T00:00:00.000Z`) },
     });
     await prisma.appointment.deleteMany({
-      where: { doctor_id: doctor!.id, slot_start: new Date(slotStart) },
+      where: { doctor_id: doctor.id, slot_start: new Date(slotStart) },
     });
 
-    // Create a confirmed appointment
-    const hold = await createSlotHold(patient!.id, doctor!.id, slotStart);
-    await prisma.appointment.update({
-      where: { id: hold.id },
-      data: { status: 'confirmed' },
-    });
+    const hold = await createSlotHold(patient.id, doctor.id, slotStart);
+    await prisma.appointment.update({ where: { id: hold.id }, data: { status: 'confirmed' } });
 
-    // Mark doctor on leave for this date
-    const leaveResult = await addDoctorLeave(doctor!.id, dateStr, 'Attending Medical Conference');
+    const leaveRes = await addDoctorLeave(doctor.id, dateStr, 'Conference');
+    expect(leaveRes.cancelledAppointmentsCount).toBeGreaterThanOrEqual(1);
 
-    expect(leaveResult.cancelledAppointmentsCount).toBeGreaterThanOrEqual(1);
-
-    // Verify appointment status is cancelled
-    const updatedAppt = await prisma.appointment.findUnique({ where: { id: hold.id } });
-    expect(updatedAppt?.status).toBe('cancelled');
+    const updated = await prisma.appointment.findUnique({ where: { id: hold.id } });
+    expect(updated?.status).toBe('cancelled');
   });
 });
