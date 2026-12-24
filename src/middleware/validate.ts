@@ -1,19 +1,51 @@
 import { Request, Response, NextFunction } from 'express';
-import { ZodSchema, ZodError } from 'zod';
+import { ZodType, ZodError } from 'zod';
 
-export function validateBody(schema: ZodSchema) {
+function formatZodError(error: ZodError) {
+  return error.issues.map((err) => ({
+    field: err.path.join('.'),
+    message: err.message,
+  }));
+}
+
+export function validateBody(schema: ZodType) {
   return (req: Request, res: Response, next: NextFunction) => {
-    try {
-      req.body = schema.parse(req.body);
-      next();
-    } catch (error) {
-      if (error instanceof ZodError) {
-        return res.status(400).json({
-          error: 'Validation failed',
-          details: error.issues.map((err: any) => ({ field: err.path.join('.'), message: err.message }))
-        });
-      }
-      return res.status(400).json({ error: 'Invalid request body' });
+    const result = schema.safeParse(req.body);
+    if (!result.success) {
+      return res.status(400).json({
+        error: 'Validation failed',
+        details: formatZodError(result.error),
+      });
     }
+    req.body = result.data;
+    next();
+  };
+}
+
+export function validateParams(schema: ZodType) {
+  return (req: Request, res: Response, next: NextFunction) => {
+    const result = schema.safeParse(req.params);
+    if (!result.success) {
+      return res.status(400).json({
+        error: 'Invalid route parameters',
+        details: formatZodError(result.error),
+      });
+    }
+    (req as Request & { validatedParams?: unknown }).validatedParams = result.data;
+    next();
+  };
+}
+
+export function validateQuery(schema: ZodType) {
+  return (req: Request, res: Response, next: NextFunction) => {
+    const result = schema.safeParse(req.query);
+    if (!result.success) {
+      return res.status(400).json({
+        error: 'Invalid query parameters',
+        details: formatZodError(result.error),
+      });
+    }
+    (req as Request & { validatedQuery?: unknown }).validatedQuery = result.data;
+    next();
   };
 }
