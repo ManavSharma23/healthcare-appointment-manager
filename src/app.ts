@@ -58,17 +58,26 @@ app.use(
 );
 
 app.use(
-  cors({
-    origin: (origin, callback) => {
-      // Allow same-origin / curl / server-to-server requests with no Origin header
-      if (!origin || env.CORS_ORIGINS.includes(origin)) {
-        return callback(null, true);
-      }
-      return callback(new AppError('Origin not allowed by CORS policy', 403, 'CORS_DENIED'));
-    },
-    credentials: true,
-    methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'X-Request-Id'],
+  cors((req, callback) => {
+    const origin = req.headers.origin;
+    const host = req.get('host');
+    const sameOriginHttp = host ? `http://${host}` : '';
+    const sameOriginHttps = host ? `https://${host}` : '';
+    const allowed =
+      !origin ||
+      origin === sameOriginHttp ||
+      origin === sameOriginHttps ||
+      env.CORS_ORIGINS.includes(origin);
+
+    if (allowed) {
+      return callback(null, {
+        origin: true,
+        credentials: true,
+        methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
+        allowedHeaders: ['Content-Type', 'Authorization', 'X-Request-Id'],
+      });
+    }
+    return callback(new AppError('Origin not allowed by CORS policy', 403, 'CORS_DENIED'));
   })
 );
 
@@ -130,9 +139,13 @@ app.get('/docs', (_req: Request, res: Response) => {
   return res.sendFile(path.join(publicDir, 'docs.html'));
 });
 
-// Serve app.html for /app path
+// Serve app.html for /app and design.html for /design
 app.get('/app', (_req: Request, res: Response) => {
   return res.sendFile(path.join(publicDir, 'app.html'));
+});
+
+app.get('/design', (_req: Request, res: Response) => {
+  return res.sendFile(path.join(publicDir, 'design.html'));
 });
 
 // Global error handler — never leaks stack traces or raw internals in production

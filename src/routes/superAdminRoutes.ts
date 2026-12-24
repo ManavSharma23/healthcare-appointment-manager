@@ -10,6 +10,9 @@ import {
   updateUserStatus,
   updateUserRole,
   resetUserPassword,
+  listActiveSessions,
+  revokeSession,
+  resetDemoData,
   getSystemOverview,
   getSecurityFeed,
   getSystemConfig,
@@ -62,6 +65,9 @@ router.patch(
   updateUserRole
 );
 router.post('/users/:id/reset-password', validateParams(UuidParamSchema), resetUserPassword);
+router.get('/sessions', listActiveSessions);
+router.post('/sessions/:id/revoke', validateParams(UuidParamSchema), revokeSession);
+router.post('/demo-reset', resetDemoData);
 router.get('/overview', getSystemOverview);
 router.get('/security-feed', getSecurityFeed);
 router.get('/system-config', getSystemConfig);

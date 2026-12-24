@@ -482,7 +482,86 @@ export async function renderSuperAdminDashboard(container, publicConfig, callbac
     className: 'btn btn-secondary btn-block',
     textContent: 'Retry pending outbox',
   });
-  maintCard.append(mTitle, cleanupBtn, retryOutboxBtn);
+  const sessionsBtn = Object.assign(document.createElement('button'), {
+    type: 'button',
+    className: 'btn btn-secondary btn-block',
+    textContent: 'Active sessions',
+  });
+  maintCard.append(mTitle, cleanupBtn, retryOutboxBtn, sessionsBtn);
+
+  if (publicConfig?.demoMode) {
+    const resetDemoBtn = Object.assign(document.createElement('button'), {
+      type: 'button',
+      className: 'btn btn-danger-outline btn-block',
+      textContent: 'Reset demo data',
+    });
+    resetDemoBtn.addEventListener('click', async () => {
+      setButtonLoading(resetDemoBtn, true, 'Resetting...');
+      try {
+        const res = await apiFetch('/superadmin/demo-reset', {
+          method: 'POST',
+          useSuperAdmin: true,
+        });
+        showToast(res.message, 'success');
+        await Promise.all([loadOverview(), loadLogs()]);
+      } catch (err) {
+        showToast(err.message, 'error');
+      } finally {
+        setButtonLoading(resetDemoBtn, false);
+      }
+    });
+    maintCard.appendChild(resetDemoBtn);
+  }
+
+  sessionsBtn.addEventListener('click', async () => {
+    const wrap = document.createElement('div');
+    wrap.className = 'stack-sm';
+    wrap.appendChild(createSkeletonList(2));
+    openSideDrawer('Active refresh sessions', wrap);
+    try {
+      const { sessions } = await apiFetch('/superadmin/sessions', { useSuperAdmin: true });
+      wrap.replaceChildren();
+      if (!sessions.length) {
+        wrap.appendChild(
+          Object.assign(document.createElement('p'), {
+            className: 'muted',
+            textContent: 'No active sessions.',
+          })
+        );
+        return;
+      }
+      sessions.forEach((s) => {
+        const c = document.createElement('div');
+        c.className = 'list-card list-card-top';
+        const info = document.createElement('div');
+        info.append(
+          Object.assign(document.createElement('strong'), { textContent: `${s.name} (${s.role})` }),
+          Object.assign(document.createElement('div'), {
+            className: 'meta-line',
+            textContent: s.email,
+          })
+        );
+        const revBtn = Object.assign(document.createElement('button'), {
+          type: 'button',
+          className: 'btn btn-danger-outline btn-sm',
+          textContent: 'Revoke',
+        });
+        revBtn.addEventListener('click', async () => {
+          await apiFetch(`/superadmin/sessions/${s.id}/revoke`, {
+            method: 'POST',
+            useSuperAdmin: true,
+          });
+          c.remove();
+          showToast('Session revoked.', 'info');
+        });
+        c.append(info, revBtn);
+        wrap.appendChild(c);
+      });
+    } catch (err) {
+      wrap.replaceChildren();
+      showToast(err.message, 'error');
+    }
+  });
 
   rightCol.append(alertCard, rolesCard, maintCard);
   grid.append(leftCol, rightCol);
@@ -650,6 +729,19 @@ export async function renderSuperAdminDashboard(container, publicConfig, callbac
       pGrid.appendChild(wrap);
     });
 
+    const annWrap = document.createElement('label');
+    annWrap.className = 'stack-xs';
+    const annLbl = document.createElement('span');
+    annLbl.className = 'rx-col-label';
+    annLbl.textContent = 'Clinic-wide announcement banner (optional)';
+    const annIn = Object.assign(document.createElement('input'), {
+      className: 'input',
+      name: 'announcement_text',
+      placeholder: 'e.g. Clinic closed Sunday for annual maintenance',
+      value: config.announcement_text || '',
+    });
+    annWrap.append(annLbl, annIn);
+
     const foot = document.createElement('div');
     foot.className = 'list-card-top';
     const maintWrap = document.createElement('label');
@@ -669,7 +761,7 @@ export async function renderSuperAdminDashboard(container, publicConfig, callbac
     });
     foot.append(maintWrap, saveBtn);
 
-    cfgForm.append(pGrid, foot);
+    cfgForm.append(pGrid, annWrap, foot);
     cfgForm.onsubmit = async (e) => {
       e.preventDefault();
       const nextCfg = {};
@@ -677,6 +769,7 @@ export async function renderSuperAdminDashboard(container, publicConfig, callbac
         nextCfg[key] = Number(cfgForm.elements[key].value);
       });
       nextCfg.system_maintenance_mode = Boolean(cfgForm.elements.system_maintenance_mode.checked);
+      nextCfg.announcement_text = annIn.value.trim() || null;
 
       const confirmed = await showConfigDiffModal(snapshot, nextCfg);
       if (!confirmed) return;

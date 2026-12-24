@@ -22,6 +22,18 @@ A full-stack **Express 5 + TypeScript + PostgreSQL + Prisma** healthcare appoint
 
 ---
 
+## Screenshots
+
+| Landing & Demo Entry | Patient Booking |
+|---|---|
+| ![Landing Page](docs/screenshots/landing.png) | ![Patient Workspace](docs/screenshots/patient.png) |
+
+| Doctor Agenda | Admin Console |
+|---|---|
+| ![Doctor Agenda](docs/screenshots/doctor.png) | ![Admin Console](docs/screenshots/admin.png) |
+
+---
+
 ## Architecture
 
 ```mermaid
@@ -167,6 +179,7 @@ See [deploy/cloudrun.md](deploy/cloudrun.md) for complete Google Cloud Run, Arti
 ## Documentation
 
 - Interactive API Explorer: **`/docs`** (enabled in dev/test and `DEMO_MODE=true`; raw spec at [docs/openapi.yaml](docs/openapi.yaml))
+- Design System Showcase: **`/design`** ([public/design.html](public/design.html))
 - [SYSTEM_DESIGN.md](SYSTEM_DESIGN.md)
 - [docs/DECISIONS.md](docs/DECISIONS.md)
 - [CONTRIBUTING.md](CONTRIBUTING.md)

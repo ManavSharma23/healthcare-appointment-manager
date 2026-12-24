@@ -10,6 +10,7 @@ export interface EffectiveSystemConfig {
   waitlist_claim_minutes: number;
   max_retry_attempts: number;
   system_maintenance_mode: boolean;
+  announcement_text: string | null;
 }
 
 const DEFAULT_CONFIG: EffectiveSystemConfig = {
@@ -22,6 +23,7 @@ const DEFAULT_CONFIG: EffectiveSystemConfig = {
   waitlist_claim_minutes: 15,
   max_retry_attempts: 3,
   system_maintenance_mode: false,
+  announcement_text: null,
 };
 
 const CACHE_TTL_MS = 10_000;
@@ -52,6 +54,7 @@ export async function getSystemConfig(): Promise<EffectiveSystemConfig> {
     waitlist_claim_minutes: row.waitlist_claim_minutes,
     max_retry_attempts: row.max_retry_attempts,
     system_maintenance_mode: row.system_maintenance_mode,
+    announcement_text: row.announcement_text,
   };
 
   cached = { value, expiresAt: Date.now() + CACHE_TTL_MS };

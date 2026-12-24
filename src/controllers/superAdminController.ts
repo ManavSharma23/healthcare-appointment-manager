@@ -497,3 +497,142 @@ export async function retryPendingOutbox(req: AuthenticatedRequest, res: Respons
     ...result,
   });
 }
+
+export async function listActiveSessions(_req: AuthenticatedRequest, res: Response) {
+  const sessions = await prisma.refreshToken.findMany({
+    where: { revoked_at: null, expires_at: { gt: new Date() } },
+    include: { user: { select: { name: true, email: true, role: true } } },
+    orderBy: { created_at: 'desc' },
+    take: 40,
+  });
+  return res.json({
+    sessions: sessions.map((s) => ({
+      id: s.id,
+      userId: s.user_id,
+      name: s.user.name,
+      email: s.user.email,
+      role: s.user.role,
+      userAgent: s.user_agent || 'Browser session',
+      createdAt: s.created_at,
+      expiresAt: s.expires_at,
+    })),
+  });
+}
+
+export async function revokeSession(req: AuthenticatedRequest, res: Response) {
+  const sessionId = String(req.params.id);
+  await prisma.refreshToken.updateMany({
+    where: { id: sessionId, revoked_at: null },
+    data: { revoked_at: new Date() },
+  });
+  await logAuditEvent(
+    'superadmin',
+    req.user?.email,
+    'SESSION_REVOKED',
+    `Revoked active session ${sessionId.slice(0, 8)}`,
+    { actorId: req.user?.userId, ipAddress: req.ip }
+  );
+  return res.json({ message: 'Session revoked.' });
+}
+
+export async function resetDemoData(req: AuthenticatedRequest, res: Response) {
+  if (!env.DEMO_MODE) {
+    return res.status(404).json({ error: 'Demo reset is only available in DEMO_MODE' });
+  }
+  const tz = env.CLINIC_TIMEZONE;
+  const patient = await prisma.user.findFirst({
+    where: { email: 'patient@clinic.com', role: 'patient' },
+  });
+  const doctors = await prisma.user.findMany({
+    where: { role: 'doctor', deleted_at: null },
+    orderBy: { created_at: 'asc' },
+  });
+
+  await prisma.$transaction(async (tx) => {
+    await tx.outboxEvent.deleteMany();
+    await tx.calendarEvent.deleteMany();
+    await tx.medicationReminder.deleteMany();
+    await tx.visitNote.deleteMany();
+    await tx.symptomForm.deleteMany();
+    await tx.notification.deleteMany();
+    await tx.appointment.deleteMany();
+    await tx.waitlistEntry.deleteMany();
+    await tx.doctorLeave.deleteMany();
+
+    if (patient && doctors.length >= 2) {
+      const yesterday = DateTime.now()
+        .setZone(tz)
+        .minus({ days: 1 })
+        .set({ hour: 10, minute: 0, second: 0, millisecond: 0 });
+      const tomorrow = DateTime.now()
+        .setZone(tz)
+        .plus({ days: 1 })
+        .set({ hour: 11, minute: 0, second: 0, millisecond: 0 });
+
+      const past = await tx.appointment.create({
+        data: {
+          patient_id: patient.id,
+          doctor_id: doctors[0].id,
+          slot_start: yesterday.toUTC().toJSDate(),
+          slot_end: yesterday.plus({ minutes: 30 }).toUTC().toJSDate(),
+          status: 'completed',
+        },
+      });
+      await tx.symptomForm.create({
+        data: {
+          appointment_id: past.id,
+          symptoms_text: 'Mild intermittent palpitations after coffee over the last three days.',
+          ai_status: 'failed',
+          ai_source: 'rules',
+          ai_summary: {
+            urgency: 'Medium',
+            chief_complaint: 'Intermittent palpitations possibly linked to caffeine intake.',
+            questions: ['How long do the palpitations last?'],
+            disclaimer: 'Generated assistance only — not a medical diagnosis.',
+          },
+        },
+      });
+      await tx.visitNote.create({
+        data: {
+          appointment_id: past.id,
+          doctor_notes:
+            'Normal sinus rhythm on exam. Advised reducing caffeine intake and tracking symptoms.',
+          prescription: [
+            {
+              medicine: 'Magnesium Glycinate',
+              dosage: '200mg',
+              frequency: 'daily',
+              duration: '14 days',
+            },
+          ],
+          ai_patient_summary:
+            'Exam looked normal. Cut back on caffeine, take Magnesium Glycinate 200mg daily for 14 days, and follow up if symptoms persist.',
+          ai_status: 'failed',
+          ai_source: 'rules',
+        },
+      });
+      await tx.appointment.create({
+        data: {
+          patient_id: patient.id,
+          doctor_id: doctors[1].id,
+          slot_start: tomorrow.toUTC().toJSDate(),
+          slot_end: tomorrow.plus({ minutes: 30 }).toUTC().toJSDate(),
+          status: 'confirmed',
+        },
+      });
+    }
+  });
+
+  await logAuditEvent(
+    'superadmin',
+    req.user?.email,
+    'DEMO_DATA_RESET',
+    'Reset demo clinical data to clean baseline',
+    {
+      actorId: req.user?.userId,
+      ipAddress: req.ip,
+    }
+  );
+
+  return res.json({ message: 'Demo data restored to clean baseline.' });
+}

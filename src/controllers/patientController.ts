@@ -387,6 +387,8 @@ export async function getPatientAppointments(req: AuthenticatedRequest, res: Res
     status: a.status,
     expires_at: a.expires_at,
     cancel_reason: a.cancel_reason,
+    rating: a.rating,
+    feedback: a.feedback,
     symptom_form: a.symptom_form
       ? {
           symptoms: a.symptom_form.symptoms_text,
@@ -399,6 +401,8 @@ export async function getPatientAppointments(req: AuthenticatedRequest, res: Res
       ? {
           doctor_notes: a.visit_note.doctor_notes,
           prescription: a.visit_note.prescription || [],
+          vitals: a.visit_note.vitals || null,
+          diagnosis_tags: a.visit_note.diagnosis_tags || [],
           ai_patient_summary: a.visit_note.ai_patient_summary,
           ai_follow_up: a.visit_note.ai_follow_up || [],
           ai_status: a.visit_note.ai_status,
@@ -504,4 +508,88 @@ export async function leaveWaitlist(req: AuthenticatedRequest, res: Response) {
   });
 
   return res.json({ message: 'Removed from waitlist' });
+}
+
+export async function getPatientProfile(req: AuthenticatedRequest, res: Response) {
+  const user = await prisma.user.findUnique({
+    where: { id: req.user!.userId },
+    select: { allergies: true, conditions: true, timezone: true },
+  });
+  return res.json({
+    allergies: Array.isArray(user?.allergies) ? user.allergies : [],
+    conditions: Array.isArray(user?.conditions) ? user.conditions : [],
+    timezone: user?.timezone || env.CLINIC_TIMEZONE,
+  });
+}
+
+export async function updatePatientProfile(req: AuthenticatedRequest, res: Response) {
+  const { allergies, conditions } = req.body as { allergies: string[]; conditions: string[] };
+  const updated = await prisma.user.update({
+    where: { id: req.user!.userId },
+    data: {
+      allergies: allergies as Prisma.InputJsonValue,
+      conditions: conditions as Prisma.InputJsonValue,
+    },
+    select: { allergies: true, conditions: true },
+  });
+  return res.json({
+    message: 'Health profile updated.',
+    allergies: updated.allergies || [],
+    conditions: updated.conditions || [],
+  });
+}
+
+export async function submitAppointmentFeedback(req: AuthenticatedRequest, res: Response) {
+  const patientId = req.user!.userId;
+  const appointmentId = String(req.params.id);
+  const { rating, feedback } = req.body as { rating: number; feedback?: string };
+
+  const appt = await prisma.appointment.findUnique({ where: { id: appointmentId } });
+  if (!appt || appt.deleted_at) throw new AppError('Appointment not found', 404, 'NOT_FOUND');
+  if (appt.patient_id !== patientId) throw new AppError('Forbidden', 403, 'FORBIDDEN');
+  if (appt.status !== 'completed') {
+    throw new AppError('Only completed visits can be rated.', 409, 'INVALID_STATE');
+  }
+
+  const updated = await prisma.appointment.update({
+    where: { id: appointmentId },
+    data: { rating, feedback: feedback || null },
+    select: { id: true, rating: true, feedback: true },
+  });
+  return res.json({ message: 'Thank you for your feedback!', appointment: updated });
+}
+
+export async function getMyNotifications(req: AuthenticatedRequest, res: Response) {
+  const items = await prisma.notification.findMany({
+    where: { user_id: req.user!.userId },
+    orderBy: { created_at: 'desc' },
+    take: 25,
+    select: {
+      id: true,
+      type: true,
+      subject: true,
+      status: true,
+      read_at: true,
+      created_at: true,
+    },
+  });
+  const unreadCount = items.filter((i) => !i.read_at).length;
+  return res.json({ notifications: items, unreadCount });
+}
+
+export async function markNotificationRead(req: AuthenticatedRequest, res: Response) {
+  const notifId = String(req.params.id);
+  await prisma.notification.updateMany({
+    where: { id: notifId, user_id: req.user!.userId, read_at: null },
+    data: { read_at: new Date() },
+  });
+  return res.json({ message: 'Marked as read' });
+}
+
+export async function markAllNotificationsRead(req: AuthenticatedRequest, res: Response) {
+  await prisma.notification.updateMany({
+    where: { user_id: req.user!.userId, read_at: null },
+    data: { read_at: new Date() },
+  });
+  return res.json({ message: 'All notifications marked as read' });
 }

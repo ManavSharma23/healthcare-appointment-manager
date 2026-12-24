@@ -69,11 +69,18 @@
   <div id="appShell" class="app-shell hidden">
     <aside id="sidebar" class="sidebar" aria-label="Workspace navigation">
       <div class="sidebar-top">
-        <div class="sidebar-brand">
+        <div class="sidebar-brand list-card-top">
           <a href="/" class="brand brand-sidebar">
             <img src="/favicon.svg" alt="PulseCare logo" width="32" height="32">
             <span>PulseCare</span>
           </a>
+          <div class="btn-group">
+            <button id="notifBellBtn" type="button" class="bell-btn hidden" aria-label="Notifications">
+              <span>Inbox</span>
+              <span id="notifBellCount" class="bell-count hidden">0</span>
+            </button>
+            <button id="collapseSidebarBtn" type="button" class="bell-btn" aria-label="Collapse sidebar" title="Collapse sidebar">⇄</button>
+          </div>
         </div>
         <nav id="navLinks" class="sidebar-nav" aria-label="Role sections"></nav>
         <div id="sidebarExtras" class="sidebar-extras"></div>
@@ -96,7 +103,9 @@
           </div>
         </div>
         <div class="sidebar-footer-links">
+          <button id="takeTourBtn" type="button" class="sidebar-link-btn">Take the tour</button>
           <button id="cmdKBtn" type="button" class="sidebar-link-btn">Quick search <span class="kbd-hint">⌘K</span></button>
+          <button id="shortcutsBtn" type="button" class="sidebar-link-btn">Shortcuts <span class="kbd-hint">?</span></button>
           <button id="activityLogBtn" type="button" class="sidebar-link-btn">Activity log</button>
           <button id="themeToggleAppBtn" type="button" class="sidebar-link-btn">Dark mode</button>
           <button id="logoutBtn" type="button" class="sidebar-link-btn">Sign out / switch</button>
@@ -105,6 +114,10 @@
     </aside>
 
     <div class="app-main">
+      <div id="offlineBanner" class="offline-banner hidden" role="alert">
+        You are offline — requests will resume once your connection returns.
+      </div>
+      <div id="announcementBanner" class="announcement-banner hidden" role="status"></div>
       <div id="demoBanner" class="demo-banner hidden" role="note">
         Demo Environment — Portfolio showcase only; do not enter real personal health information.
       </div>

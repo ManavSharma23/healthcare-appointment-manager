@@ -68,8 +68,9 @@ const DRUG_INTERACTION_RULES = [
   },
 ];
 
-function checkDrugWarnings(meds) {
+function checkDrugWarnings(meds, patientAllergies = []) {
   const lower = meds.map((m) => String(m || '').toLowerCase()).filter(Boolean);
+  const allergiesLower = (patientAllergies || []).map((a) => String(a).toLowerCase());
   const warnings = [];
   for (const rule of DRUG_INTERACTION_RULES) {
     if (rule.pair) {
@@ -78,6 +79,18 @@ function checkDrugWarnings(meds) {
       }
     } else if (rule.allergyToken && lower.some((m) => m.includes(rule.allergyToken))) {
       warnings.push(rule.msg);
+    }
+  }
+  // Real patient allergy cross-check
+  if (allergiesLower.length && lower.length) {
+    for (const alg of allergiesLower) {
+      if (
+        lower.some(
+          (m) => m.includes(alg) || (alg.includes('penicillin') && m.includes('amoxicillin'))
+        )
+      ) {
+        warnings.push(`PATIENT ALLERGY ALERT: Patient has documented "${alg}" allergy!`);
+      }
     }
   }
   return warnings;
@@ -609,43 +622,56 @@ export async function renderDoctorDashboard(container, publicConfig, callbacks, 
         continue;
       }
 
-      if (a.symptom_summary) {
+      if (a.symptom_summary || (a.patient_allergies && a.patient_allergies.length)) {
         const box = document.createElement('div');
         box.className = 'intake-box stack-xs';
-        const top = document.createElement('div');
-        top.className = 'list-card-top';
-        const lbl = document.createElement('strong');
-        lbl.textContent = 'Patient symptoms & intake summary';
-        const urgency = a.symptom_summary.ai_summary?.urgency;
-        top.appendChild(lbl);
-        if (urgency) {
-          const uBadge = document.createElement('span');
-          uBadge.className =
-            urgency === 'High'
-              ? 'badge status-cancelled'
-              : urgency === 'Medium'
-                ? 'badge badge-amber'
-                : 'badge badge-teal';
-          uBadge.textContent = `URGENCY: ${urgency.toUpperCase()}`;
-          top.appendChild(uBadge);
+        if (a.patient_allergies?.length || a.patient_conditions?.length) {
+          const alBox = document.createElement('div');
+          alBox.className = 'warning-box';
+          const parts = [];
+          if (a.patient_allergies?.length)
+            parts.push(`Allergies: ${a.patient_allergies.join(', ')}`);
+          if (a.patient_conditions?.length)
+            parts.push(`Conditions: ${a.patient_conditions.join(', ')}`);
+          alBox.textContent = parts.join(' · ');
+          box.appendChild(alBox);
         }
-        const raw = document.createElement('p');
-        raw.style.margin = '0';
-        raw.textContent = a.symptom_summary.symptoms;
-        box.append(top, raw);
-        if (a.symptom_summary.ai_summary?.chief_complaint) {
-          const synth = document.createElement('p');
-          synth.className = 'muted';
-          synth.textContent = `Summary: ${a.symptom_summary.ai_summary.chief_complaint}`;
-          box.appendChild(synth);
+        if (a.symptom_summary) {
+          const top = document.createElement('div');
+          top.className = 'list-card-top';
+          const lbl = document.createElement('strong');
+          lbl.textContent = 'Patient symptoms & intake summary';
+          const urgency = a.symptom_summary.ai_summary?.urgency;
+          top.appendChild(lbl);
+          if (urgency) {
+            const uBadge = document.createElement('span');
+            uBadge.className =
+              urgency === 'High'
+                ? 'badge status-cancelled'
+                : urgency === 'Medium'
+                  ? 'badge badge-amber'
+                  : 'badge badge-teal';
+            uBadge.textContent = `URGENCY: ${urgency.toUpperCase()}`;
+            top.appendChild(uBadge);
+          }
+          const raw = document.createElement('p');
+          raw.style.margin = '0';
+          raw.textContent = a.symptom_summary.symptoms;
+          box.append(top, raw);
+          if (a.symptom_summary.ai_summary?.chief_complaint) {
+            const synth = document.createElement('p');
+            synth.className = 'muted';
+            synth.textContent = `Summary: ${a.symptom_summary.ai_summary.chief_complaint}`;
+            box.appendChild(synth);
+          }
+          const srcLine = document.createElement('span');
+          srcLine.className = 'meta-line';
+          srcLine.textContent =
+            a.symptom_summary.ai_source === 'llm'
+              ? 'AI-generated summary · not medical advice'
+              : 'Rules-based fallback';
+          box.appendChild(srcLine);
         }
-        const srcLine = document.createElement('span');
-        srcLine.className = 'meta-line';
-        srcLine.textContent =
-          a.symptom_summary.ai_source === 'llm'
-            ? 'AI-generated summary · not medical advice'
-            : 'Rules-based fallback';
-        box.appendChild(srcLine);
         card.appendChild(box);
       }
 
@@ -714,7 +740,10 @@ export async function renderDoctorDashboard(container, publicConfig, callbacks, 
         const rxRows = [];
 
         const refreshDrugWarnings = () => {
-          const warnings = checkDrugWarnings(rxRows.map((r) => r.med.value));
+          const warnings = checkDrugWarnings(
+            rxRows.map((r) => r.med.value),
+            a.patient_allergies || []
+          );
           warningBox.replaceChildren();
           if (!warnings.length) {
             warningBox.classList.add('hidden');
@@ -854,7 +883,68 @@ export async function renderDoctorDashboard(container, publicConfig, callbacks, 
         saveBtn.textContent = 'Save notes & complete';
         actions.append(leftActs, saveBtn);
 
-        form.append(tplRow, nTop, notesInput, notesError, warningBox, rxWrap, actions);
+        // Vitals & Diagnosis tags
+        const vitalsGrid = document.createElement('div');
+        vitalsGrid.className = 'vitals-grid';
+        const vBp = Object.assign(document.createElement('input'), {
+          className: 'input',
+          placeholder: 'BP (120/80)',
+          value: a.visit_note?.vitals?.bp || '',
+          'aria-label': 'Blood pressure',
+        });
+        const vPulse = Object.assign(document.createElement('input'), {
+          className: 'input',
+          placeholder: 'Pulse (72 bpm)',
+          value: a.visit_note?.vitals?.pulse || '',
+          'aria-label': 'Pulse',
+        });
+        const vTemp = Object.assign(document.createElement('input'), {
+          className: 'input',
+          placeholder: 'Temp (98.6°F)',
+          value: a.visit_note?.vitals?.temp || '',
+          'aria-label': 'Temperature',
+        });
+        const vSpo2 = Object.assign(document.createElement('input'), {
+          className: 'input',
+          placeholder: 'SpO₂ (99%)',
+          value: a.visit_note?.vitals?.spo2 || '',
+          'aria-label': 'SpO2',
+        });
+        vitalsGrid.append(vBp, vPulse, vTemp, vSpo2);
+
+        const diagSet = new Set(
+          Array.isArray(a.visit_note?.diagnosis_tags) ? a.visit_note.diagnosis_tags : []
+        );
+        const diagRow = document.createElement('div');
+        diagRow.className = 'chip-row';
+        ['Hypertension', 'Palpitations', 'Acute URI', 'Migraine', 'Dermatitis'].forEach((tag) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = `symptom-chip ${diagSet.has(tag) ? 'active' : ''}`;
+          btn.textContent = tag;
+          btn.addEventListener('click', () => {
+            if (diagSet.has(tag)) {
+              diagSet.delete(tag);
+              btn.classList.remove('active');
+            } else {
+              diagSet.add(tag);
+              btn.classList.add('active');
+            }
+          });
+          diagRow.appendChild(btn);
+        });
+
+        form.append(
+          tplRow,
+          vitalsGrid,
+          diagRow,
+          nTop,
+          notesInput,
+          notesError,
+          warningBox,
+          rxWrap,
+          actions
+        );
         form.addEventListener('submit', async (e) => {
           e.preventDefault();
           const noteText = notesInput.value.trim();
@@ -872,11 +962,23 @@ export async function renderDoctorDashboard(container, publicConfig, callbacks, 
             }))
             .filter((r) => r.medicine && r.dosage && r.duration);
 
+          const vitals = {
+            bp: vBp.value.trim() || undefined,
+            pulse: vPulse.value.trim() || undefined,
+            temp: vTemp.value.trim() || undefined,
+            spo2: vSpo2.value.trim() || undefined,
+          };
+
           setButtonLoading(saveBtn, true, 'Saving...');
           try {
             const res = await apiFetch(`/doctors/appointments/${a.id}/notes`, {
               method: 'POST',
-              body: { doctor_notes: noteText, prescription },
+              body: {
+                doctor_notes: noteText,
+                prescription,
+                vitals,
+                diagnosis_tags: Array.from(diagSet),
+              },
             });
             try {
               sessionStorage.removeItem(draftKey(a.id));

@@ -195,12 +195,15 @@ function extractPrescriptions(appointments) {
 }
 
 function buildSuccessCheckmarkSvg() {
+  const wrap = document.createElement('div');
+  wrap.className = 'confetti-ring';
   const parser = new DOMParser();
   const doc = parser.parseFromString(
     '<svg class="checkmark-svg" viewBox="0 0 64 64" aria-hidden="true"><circle class="checkmark-circle" cx="32" cy="32" r="28"/><path class="checkmark-path" d="M20 33l8 8 16-17"/></svg>',
     'image/svg+xml'
   );
-  return doc.documentElement;
+  wrap.appendChild(doc.documentElement);
+  return wrap;
 }
 
 function updateSidebarFromData(callbacks) {
@@ -535,7 +538,42 @@ function buildPastVisitCard(pastAppt, startCollapsed = false) {
   printBtn.textContent = 'Print / Save PDF';
   printBtn.addEventListener('click', () => window.print());
 
-  card.append(top, meta, toggleBtn, detailsWrap, printBtn);
+  // Visit rating (1-5 stars)
+  const rateWrap = document.createElement('div');
+  rateWrap.className = 'list-card-top';
+  rateWrap.style.marginTop = '0.65rem';
+  const rateLbl = document.createElement('span');
+  rateLbl.className = 'meta-line';
+  rateLbl.textContent = pastAppt.rating ? `Your rating: ${pastAppt.rating}/5` : 'Rate this visit:';
+  const stars = document.createElement('div');
+  stars.className = 'star-row';
+  for (let s = 1; s <= 5; s++) {
+    const sb = document.createElement('button');
+    sb.type = 'button';
+    sb.className = `star-btn ${(pastAppt.rating || 0) >= s ? 'active' : ''}`;
+    sb.textContent = '★';
+    sb.setAttribute('aria-label', `Rate ${s} out of 5`);
+    sb.addEventListener('click', async () => {
+      try {
+        await apiFetch(`/patients/appointments/${pastAppt.id}/feedback`, {
+          method: 'POST',
+          body: { rating: s },
+        });
+        pastAppt.rating = s;
+        rateLbl.textContent = `Your rating: ${s}/5`;
+        stars
+          .querySelectorAll('.star-btn')
+          .forEach((b, idx) => b.classList.toggle('active', idx < s));
+        showToast('Thank you for rating your visit!', 'success');
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    });
+    stars.appendChild(sb);
+  }
+  rateWrap.append(rateLbl, stars);
+
+  card.append(top, meta, toggleBtn, detailsWrap, rateWrap, printBtn);
   return card;
 }
 
@@ -954,7 +992,8 @@ export async function renderPatientDashboard(container, publicConfig, user, acti
       const isSelected = selectedDoctor?.id === doc.id;
       const card = document.createElement('button');
       card.type = 'button';
-      card.className = `doc-card ${isSelected ? 'selected' : ''}`;
+      card.className = `doc-card stagger-item ${isSelected ? 'selected' : ''}`;
+      card.style.setProperty('--stagger-idx', String(idx));
       card.setAttribute('role', 'radio');
       card.setAttribute('aria-checked', String(isSelected));
 
@@ -1483,9 +1522,69 @@ function renderPrescriptionsView(container, user, publicConfig, callbacks) {
     });
   }
 
+  // Health profile: Allergies & Conditions (feeds Doctor drug-interaction checks)
+  const profCard = document.createElement('section');
+  profCard.className = 'card stack-sm';
+  const ph = document.createElement('h2');
+  ph.textContent = 'Allergies & medical conditions';
+  const pSub = document.createElement('p');
+  pSub.className = 'muted';
+  pSub.textContent = 'Shared with your clinician to trigger automatic prescription safety alerts.';
+  const pForm = document.createElement('form');
+  pForm.className = 'form-row';
+  const allIn = Object.assign(document.createElement('input'), {
+    className: 'input',
+    placeholder: 'Allergies (comma-separated, e.g. Penicillin, Sulfa)',
+    'aria-label': 'Allergies',
+  });
+  const condIn = Object.assign(document.createElement('input'), {
+    className: 'input',
+    placeholder: 'Conditions (e.g. Hypertension, Asthma)',
+    'aria-label': 'Medical conditions',
+  });
+  const saveProfBtn = Object.assign(document.createElement('button'), {
+    type: 'submit',
+    className: 'btn btn-primary',
+    textContent: 'Save profile',
+  });
+  pForm.append(allIn, condIn, saveProfBtn);
+  profCard.append(ph, pSub, pForm);
+
+  apiFetch('/patients/profile')
+    .then((prof) => {
+      allIn.value = (prof.allergies || []).join(', ');
+      condIn.value = (prof.conditions || []).join(', ');
+    })
+    .catch(() => {});
+
+  pForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const allergies = allIn.value
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const conditions = condIn.value
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    setButtonLoading(saveProfBtn, true, 'Saving...');
+    try {
+      await apiFetch('/patients/profile', {
+        method: 'PATCH',
+        body: { allergies, conditions },
+      });
+      logClientActivity('Updated allergies & medical conditions');
+      showToast('Health profile saved.', 'success');
+    } catch (err) {
+      showToast(err.message, 'error');
+    } finally {
+      setButtonLoading(saveProfBtn, false);
+    }
+  });
+
   const stack = document.createElement('div');
   stack.className = 'stack-md';
-  stack.append(card, remCard);
+  stack.append(card, profCard, remCard);
   container.appendChild(stack);
 }
 

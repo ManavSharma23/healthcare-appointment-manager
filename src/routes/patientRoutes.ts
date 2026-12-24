@@ -12,15 +12,23 @@ import {
   getMyWaitlist,
   leaveWaitlist,
   downloadAppointmentIcs,
+  getPatientProfile,
+  updatePatientProfile,
+  submitAppointmentFeedback,
+  getMyNotifications,
+  markNotificationRead,
+  markAllNotificationsRead,
 } from '../controllers/patientController';
 import { authenticate, authorizeRoles } from '../middleware/authMiddleware';
 import { aiDemoRateLimiter } from '../middleware/rateLimit';
 import { validateBody, validateParams, validateQuery } from '../middleware/validate';
 import {
+  AppointmentFeedbackSchema,
   CancelAppointmentSchema,
   DoctorListQuerySchema,
   HoldSlotSchema,
   PaginationQuerySchema,
+  PatientProfileSchema,
   RequiredDateQuerySchema,
   SubmitSymptomsSchema,
   UuidParamSchema,
@@ -69,5 +77,18 @@ router.get(
   validateParams(UuidParamSchema),
   downloadAppointmentIcs
 );
+router.post(
+  '/appointments/:id/feedback',
+  validateParams(UuidParamSchema),
+  validateBody(AppointmentFeedbackSchema),
+  submitAppointmentFeedback
+);
+
+router.get('/profile', getPatientProfile);
+router.patch('/profile', validateBody(PatientProfileSchema), updatePatientProfile);
+
+router.get('/notifications', getMyNotifications);
+router.patch('/notifications/:id/read', validateParams(UuidParamSchema), markNotificationRead);
+router.post('/notifications/read-all', markAllNotificationsRead);
 
 export default router;

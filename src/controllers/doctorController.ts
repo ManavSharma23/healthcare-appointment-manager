@@ -40,7 +40,9 @@ export async function getDoctorAppointments(req: AuthenticatedRequest, res: Resp
     prisma.appointment.findMany({
       where,
       include: {
-        patient: { select: { id: true, name: true, email: true } },
+        patient: {
+          select: { id: true, name: true, email: true, allergies: true, conditions: true },
+        },
         symptom_form: true,
         visit_note: true,
       },
@@ -55,6 +57,8 @@ export async function getDoctorAppointments(req: AuthenticatedRequest, res: Resp
     patient_id: a.patient_id,
     patient_name: a.patient.name,
     patient_email: a.patient.email,
+    patient_allergies: Array.isArray(a.patient.allergies) ? a.patient.allergies : [],
+    patient_conditions: Array.isArray(a.patient.conditions) ? a.patient.conditions : [],
     slot_start: a.slot_start,
     slot_end: a.slot_end,
     timezone,
@@ -72,6 +76,8 @@ export async function getDoctorAppointments(req: AuthenticatedRequest, res: Resp
       ? {
           notes: a.visit_note.doctor_notes,
           prescription: a.visit_note.prescription || [],
+          vitals: a.visit_note.vitals || null,
+          diagnosis_tags: a.visit_note.diagnosis_tags || [],
           ai_patient_summary: a.visit_note.ai_patient_summary,
           ai_follow_up: a.visit_note.ai_follow_up || [],
           ai_status: a.visit_note.ai_status,
@@ -126,10 +132,14 @@ export async function submitNotes(req: AuthenticatedRequest, res: Response) {
   const {
     doctor_notes,
     prescription = [],
+    vitals,
+    diagnosis_tags = [],
     edited_ai_summary,
   } = req.body as {
     doctor_notes: string;
     prescription?: PrescriptionItem[];
+    vitals?: { bp?: string; pulse?: string; temp?: string; spo2?: string };
+    diagnosis_tags?: string[];
     edited_ai_summary?: string;
   };
 
@@ -160,6 +170,8 @@ export async function submitNotes(req: AuthenticatedRequest, res: Response) {
         appointment_id: appointmentId,
         doctor_notes,
         prescription: prescription as unknown as Prisma.InputJsonValue,
+        vitals: (vitals ?? Prisma.JsonNull) as Prisma.InputJsonValue,
+        diagnosis_tags: diagnosis_tags as unknown as Prisma.InputJsonValue,
         ai_patient_summary: edited_ai_summary || null,
         ai_status: edited_ai_summary ? 'success' : 'pending',
         ai_source: edited_ai_summary ? 'none' : 'none',
@@ -167,6 +179,10 @@ export async function submitNotes(req: AuthenticatedRequest, res: Response) {
       update: {
         doctor_notes,
         prescription: prescription as unknown as Prisma.InputJsonValue,
+        ...(vitals !== undefined ? { vitals: vitals as Prisma.InputJsonValue } : {}),
+        ...(diagnosis_tags !== undefined
+          ? { diagnosis_tags: diagnosis_tags as unknown as Prisma.InputJsonValue }
+          : {}),
         ...(edited_ai_summary !== undefined
           ? { ai_patient_summary: edited_ai_summary, ai_status: 'success' as const }
           : { ai_status: 'pending' as const }),

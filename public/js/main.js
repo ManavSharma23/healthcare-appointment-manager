@@ -1,5 +1,6 @@
 import { apiFetch, clearSession, getAuthState, restoreSession, setSession } from './api.js';
 import {
+  formatLocalDateTime,
   getClientActivity,
   initThemeToggle,
   logClientActivity,
@@ -8,6 +9,8 @@ import {
   setButtonLoading,
   showToast,
 } from './dom.js';
+import { createIcon } from './icons.js';
+import { startDemoTour } from './tour.js';
 import { renderPatientDashboard, renderPatientSidebarExtras } from './views/patient.js';
 import {
   getDoctorSearchItems,
@@ -23,33 +26,6 @@ let currentTab = null;
 let latestPatientCounts = { upcomingCount: 0, prescriptions: [] };
 let latestDoctorMeta = null;
 let latestAdminMeta = null;
-
-const NAV_ICONS = {
-  patient:
-    '<svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>',
-  'patient-appointments':
-    '<svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
-  'patient-prescriptions':
-    '<svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6l1 4H8l1-4z"/><rect x="6" y="7" width="12" height="14" rx="2"/><path d="M12 11v6M9 14h6"/></svg>',
-  'patient-summaries':
-    '<svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h6"/></svg>',
-  'patient-waitlist':
-    '<svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>',
-  doctor:
-    '<svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.8 2.3A.3.3 0 1 0 5 2H4a2 2 0 0 0-2 2v5a6 6 0 0 0 6 6v0a6 6 0 0 0 6-6V4a2 2 0 0 0-2-2h-1"/><path d="M8 15v1a6 6 0 0 0 6 6v0a6 6 0 0 0 6-6v-4"/><circle cx="20" cy="10" r="2"/></svg>',
-  admin:
-    '<svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>',
-  analytics:
-    '<svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 20V10M12 20V4M6 20v-6"/></svg>',
-  superadmin:
-    '<svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>',
-};
-
-function createSvgIcon(id) {
-  const parser = new DOMParser();
-  const doc = parser.parseFromString(NAV_ICONS[id] || NAV_ICONS.patient, 'image/svg+xml');
-  return doc.documentElement;
-}
 
 function getInitials(name) {
   const parts = String(name || 'U')
@@ -74,6 +50,7 @@ function renderAuthScreen() {
   const appShell = document.getElementById('appShell');
   authView.classList.remove('hidden');
   appShell.classList.add('hidden');
+  document.documentElement.removeAttribute('data-role');
 
   const demoHint = document.getElementById('demoAccountsHint');
   demoHint.replaceChildren();
@@ -102,7 +79,7 @@ function renderAuthScreen() {
   }
 }
 
-async function enterDemoRole(role, triggerBtn) {
+async function enterDemoRole(role, triggerBtn, targetTab) {
   if (triggerBtn) setButtonLoading(triggerBtn, true, 'Opening...');
   try {
     const data = await apiFetch('/auth/demo-login', {
@@ -110,7 +87,7 @@ async function enterDemoRole(role, triggerBtn) {
       body: { role },
     });
     setSession(data.user, data.accessToken);
-    renderAppShell();
+    renderAppShell(targetTab);
     showToast(`Switched to ${data.user.role} demo (${data.user.name}).`, 'info', 2500);
     return true;
   } catch (err) {
@@ -180,6 +157,75 @@ function syncPatientSidebarExtras() {
   }
 }
 
+async function refreshNotificationBell() {
+  const { user } = getAuthState();
+  const bellBtn = document.getElementById('notifBellBtn');
+  const countEl = document.getElementById('notifBellCount');
+  if (!bellBtn || !countEl || user?.role !== 'patient') {
+    bellBtn?.classList.add('hidden');
+    return;
+  }
+  bellBtn.classList.remove('hidden');
+  try {
+    const data = await apiFetch('/patients/notifications');
+    const unread = data.unreadCount || 0;
+    countEl.textContent = String(unread);
+    countEl.classList.toggle('hidden', unread === 0);
+  } catch {
+    // ignore
+  }
+}
+
+async function openNotificationsDrawer() {
+  const wrap = document.createElement('div');
+  wrap.className = 'stack-sm';
+  openSideDrawer('Notifications inbox', wrap);
+  try {
+    const data = await apiFetch('/patients/notifications');
+    const items = data.notifications || [];
+    if (!items.length) {
+      const p = document.createElement('p');
+      p.className = 'muted';
+      p.textContent = 'No notifications yet.';
+      wrap.appendChild(p);
+      return;
+    }
+    const markAll = document.createElement('button');
+    markAll.type = 'button';
+    markAll.className = 'btn btn-secondary btn-sm';
+    markAll.textContent = 'Mark all as read';
+    markAll.addEventListener('click', async () => {
+      await apiFetch('/patients/notifications/read-all', { method: 'POST' });
+      refreshNotificationBell();
+      wrap.querySelectorAll('.badge-amber').forEach((b) => b.remove());
+    });
+    wrap.appendChild(markAll);
+
+    items.forEach((n) => {
+      const card = document.createElement('div');
+      card.className = 'list-card stack-xs';
+      const top = document.createElement('div');
+      top.className = 'list-card-top';
+      const s = document.createElement('strong');
+      s.textContent = n.subject || n.type.replace(/_/g, ' ');
+      top.appendChild(s);
+      if (!n.read_at) {
+        const unread = document.createElement('span');
+        unread.className = 'badge badge-amber';
+        unread.textContent = 'NEW';
+        top.appendChild(unread);
+      }
+      const meta = document.createElement('span');
+      meta.className = 'meta-line';
+      meta.textContent = `${n.status} · ${formatLocalDateTime(n.created_at)}`;
+      card.append(top, meta);
+      wrap.appendChild(card);
+    });
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
+}
+
 async function activateTab(tabId, options = {}) {
   currentTab = tabId;
   toggleMobileSidebar(false);
@@ -195,9 +241,14 @@ async function activateTab(tabId, options = {}) {
   });
 
   const main = document.getElementById('workspaceRoot');
+  main.classList.remove('page-enter');
+  void main.offsetWidth;
+  main.classList.add('page-enter');
+
   const { user } = getAuthState();
 
   if (tabId.startsWith('patient')) {
+    refreshNotificationBell();
     await renderPatientDashboard(main, publicConfig, user, tabId, {
       onNavigate: (nextTab) => activateTab(nextTab),
       onCountsUpdate: (counts) => {
@@ -235,7 +286,7 @@ async function activateTab(tabId, options = {}) {
   }
 }
 
-function renderAppShell() {
+function renderAppShell(initialTab) {
   const { user } = getAuthState();
   if (!user) {
     renderAuthScreen();
@@ -253,6 +304,16 @@ function renderAppShell() {
 
   const demoBanner = document.getElementById('demoBanner');
   demoBanner.classList.toggle('hidden', !publicConfig?.demoMode);
+
+  const annBanner = document.getElementById('announcementBanner');
+  if (annBanner) {
+    if (publicConfig?.announcementText) {
+      annBanner.textContent = publicConfig.announcementText;
+      annBanner.classList.remove('hidden');
+    } else {
+      annBanner.classList.add('hidden');
+    }
+  }
 
   const roleSwitcher = document.getElementById('demoRoleSwitcher');
   if (roleSwitcher) {
@@ -274,7 +335,7 @@ function renderAppShell() {
 
     const left = document.createElement('span');
     left.className = 'nav-btn-left';
-    left.appendChild(createSvgIcon(t.id));
+    left.appendChild(createIcon(t.id));
     const lbl = document.createElement('span');
     lbl.textContent = t.label;
     left.appendChild(lbl);
@@ -292,7 +353,6 @@ function renderAppShell() {
     nav.appendChild(btn);
   }
 
-  // Mobile bottom navigation bar (<= 900px)
   const bottomNav = document.getElementById('mobileBottomNav');
   if (bottomNav) {
     bottomNav.replaceChildren();
@@ -301,7 +361,7 @@ function renderAppShell() {
       b.type = 'button';
       b.className = 'mobile-bottom-btn';
       b.dataset.tab = t.id;
-      const icon = createSvgIcon(t.id);
+      const icon = createIcon(t.id);
       const txt = document.createElement('span');
       txt.textContent = t.label.replace(/^Patient /, '').replace(/^My /, '');
       b.append(icon, txt);
@@ -310,8 +370,10 @@ function renderAppShell() {
     });
   }
 
+  refreshNotificationBell();
   syncPatientSidebarExtras();
-  activateTab(tabs[0].id);
+  const target = initialTab && tabs.some((t) => t.id === initialTab) ? initialTab : tabs[0].id;
+  activateTab(target);
 }
 
 function openQuickSearch() {
@@ -319,11 +381,7 @@ function openQuickSearch() {
   if (!user) return;
   const items = [];
   getAllowedTabs(user.role).forEach((t) => {
-    items.push({
-      label: t.label,
-      meta: 'Section',
-      action: () => activateTab(t.id),
-    });
+    items.push({ label: t.label, meta: 'Section', action: () => activateTab(t.id) });
   });
   if (user.role === 'doctor') {
     items.push(
@@ -340,8 +398,49 @@ function openQuickSearch() {
         });
       }
     });
+    items.push({
+      label: 'Take guided demo tour',
+      meta: 'Action',
+      action: () => runTour(),
+    });
   }
+  items.push(
+    {
+      label: 'Toggle Dark / Light theme',
+      meta: 'Action',
+      action: () => document.getElementById('themeToggleAppBtn')?.click(),
+    },
+    {
+      label: 'Open Design System (/design)',
+      meta: 'Page',
+      action: () => (window.location.href = '/design'),
+    },
+    { label: 'Open API Docs (/docs)', meta: 'Page', action: () => (window.location.href = '/docs') }
+  );
   openCommandPalette(items);
+}
+
+function openShortcutsDrawer() {
+  const wrap = document.createElement('div');
+  wrap.className = 'stack-xs';
+  [
+    ['Ctrl / ⌘ + K', 'Open quick search command palette'],
+    ['?', 'Open this keyboard shortcuts guide'],
+    ['Esc', 'Close modals, drawers, or tour'],
+    ['g then p', 'Switch to Patient Booking (demo mode)'],
+    ['g then d', 'Switch to Doctor Agenda (demo mode)'],
+    ['g then a', 'Switch to Admin Console (demo mode)'],
+  ].forEach(([k, desc]) => {
+    const r = document.createElement('div');
+    r.className = 'snapshot-row';
+    const ks = document.createElement('code');
+    ks.textContent = k;
+    const ds = document.createElement('span');
+    ds.textContent = desc;
+    r.append(ks, ds);
+    wrap.appendChild(r);
+  });
+  openSideDrawer('Keyboard shortcuts', wrap);
 }
 
 function openActivityLogDrawer() {
@@ -367,6 +466,19 @@ function openActivityLogDrawer() {
     });
   }
   openSideDrawer('Session activity log', wrap);
+}
+
+function runTour() {
+  startDemoTour({
+    onSwitchRole: async (role, tab) => {
+      const { user } = getAuthState();
+      if (user?.role !== role) {
+        await enterDemoRole(role, null, tab);
+      } else {
+        await activateTab(tab);
+      }
+    },
+  });
 }
 
 let sessionWarnTimer = null;
@@ -395,6 +507,14 @@ async function init() {
     publicConfig = { demoMode: false };
   }
 
+  // Offline / Online detection
+  const syncOnline = () => {
+    document.getElementById('offlineBanner')?.classList.toggle('hidden', navigator.onLine);
+  };
+  window.addEventListener('online', syncOnline);
+  window.addEventListener('offline', syncOnline);
+  syncOnline();
+
   document.getElementById('tabLogin').addEventListener('click', () => switchAuthMode('login'));
   document
     .getElementById('tabRegister')
@@ -403,12 +523,42 @@ async function init() {
     const sidebar = document.getElementById('sidebar');
     toggleMobileSidebar(!sidebar.classList.contains('open'));
   });
+  document.getElementById('collapseSidebarBtn')?.addEventListener('click', () => {
+    document.getElementById('appShell')?.classList.toggle('sidebar-collapsed');
+  });
+  document.getElementById('notifBellBtn')?.addEventListener('click', openNotificationsDrawer);
+  document.getElementById('takeTourBtn')?.addEventListener('click', runTour);
   document.getElementById('cmdKBtn')?.addEventListener('click', openQuickSearch);
+  document.getElementById('shortcutsBtn')?.addEventListener('click', openShortcutsDrawer);
   document.getElementById('activityLogBtn')?.addEventListener('click', openActivityLogDrawer);
+
+  // Keyboard shortcuts: Ctrl/Cmd+K, ?, and g+p/d/a
+  let gPressedAt = 0;
   document.addEventListener('keydown', (e) => {
+    const tag = (e.target?.tagName || '').toLowerCase();
+    const isTyping = tag === 'input' || tag === 'textarea' || tag === 'select';
+
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
       e.preventDefault();
       openQuickSearch();
+      return;
+    }
+    if (isTyping) return;
+    if (e.key === '?') {
+      e.preventDefault();
+      openShortcutsDrawer();
+      return;
+    }
+    if (e.key.toLowerCase() === 'g') {
+      gPressedAt = Date.now();
+      return;
+    }
+    if (Date.now() - gPressedAt < 900 && publicConfig?.demoMode) {
+      const k = e.key.toLowerCase();
+      if (k === 'p') enterDemoRole('patient');
+      else if (k === 'd') enterDemoRole('doctor');
+      else if (k === 'a') enterDemoRole('admin');
+      gPressedAt = 0;
     }
   });
   resetSessionWarningTimer();

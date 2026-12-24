@@ -30,10 +30,12 @@ export async function readinessCheck(_req: Request, res: Response) {
 export async function publicConfig(_req: Request, res: Response) {
   let maintenanceMode = false;
   let holdTtlMinutes = 5;
+  let announcementText: string | null = null;
   try {
     const cfg = await getSystemConfig();
     maintenanceMode = cfg.system_maintenance_mode;
     holdTtlMinutes = cfg.hold_ttl_minutes;
+    announcementText = cfg.announcement_text;
   } catch {
     // Allow landing page to load even if DB is starting up
   }
@@ -43,6 +45,7 @@ export async function publicConfig(_req: Request, res: Response) {
     clinicTimezone: env.CLINIC_TIMEZONE,
     maintenanceMode,
     holdTtlMinutes,
+    announcementText,
     features: {
       aiConfigured: Boolean(env.GEMINI_API_KEY),
       emailTransport: isSmtpConfigured ? 'smtp' : 'log',

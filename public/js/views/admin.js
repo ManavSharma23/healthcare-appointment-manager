@@ -295,7 +295,18 @@ export async function renderAdminDashboard(container, callbacks) {
       'pulsecare-doctor-roster.csv'
     ).catch((e) => showToast(e.message, 'error'))
   );
-  rTools.append(rSearch, rFilter, exportBtn);
+  const densityBtn = document.createElement('button');
+  densityBtn.type = 'button';
+  densityBtn.className = 'range-btn';
+  densityBtn.textContent = 'Compact';
+  densityBtn.addEventListener('click', () => {
+    const compact = tableWrap.classList.toggle('compact-table');
+    densityBtn.classList.toggle('active', compact);
+    tableWrap.querySelectorAll('td, th').forEach((cell) => {
+      cell.style.padding = compact ? '0.32rem 0.5rem' : '';
+    });
+  });
+  rTools.append(rSearch, rFilter, densityBtn, exportBtn);
   rTop.append(rTitle, rTools);
 
   // Bulk actions bar

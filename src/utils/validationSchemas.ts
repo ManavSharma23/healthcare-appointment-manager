@@ -152,7 +152,26 @@ export const PrescriptionItemSchema = z.object({
 export const SubmitNotesSchema = z.object({
   doctor_notes: z.string().trim().min(5, 'Notes must be at least 5 characters').max(5000),
   prescription: z.array(PrescriptionItemSchema).max(20).optional(),
+  vitals: z
+    .object({
+      bp: z.string().trim().max(24).optional(),
+      pulse: z.string().trim().max(16).optional(),
+      temp: z.string().trim().max(16).optional(),
+      spo2: z.string().trim().max(16).optional(),
+    })
+    .optional(),
+  diagnosis_tags: z.array(z.string().trim().min(1).max(60)).max(10).optional(),
   edited_ai_summary: z.string().trim().max(2000).optional(),
+});
+
+export const PatientProfileSchema = z.object({
+  allergies: z.array(z.string().trim().min(1).max(60)).max(20),
+  conditions: z.array(z.string().trim().min(1).max(60)).max(20),
+});
+
+export const AppointmentFeedbackSchema = z.object({
+  rating: z.coerce.number().int().min(1).max(5),
+  feedback: z.string().trim().max(500).optional(),
 });
 
 export const SuperAdminVerifySchema = z.object({
@@ -169,6 +188,7 @@ export const SystemConfigUpdateSchema = z.object({
   waitlist_claim_minutes: z.coerce.number().int().min(5).max(120).optional(),
   max_retry_attempts: z.coerce.number().int().min(1).max(10).optional(),
   system_maintenance_mode: z.boolean().optional(),
+  announcement_text: z.string().trim().max(300).nullable().optional(),
 });
 
 export const AuditLogQuerySchema = z.object({

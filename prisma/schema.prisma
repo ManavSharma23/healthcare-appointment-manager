@@ -98,6 +98,8 @@ model User {
   password_hash String
   role          Role
   timezone      String?
+  allergies     Json?     // string[]
+  conditions    Json?     // string[]
   created_at    DateTime  @default(now())
   updated_at    DateTime  @updatedAt
   deleted_at    DateTime?
@@ -173,6 +175,8 @@ model Appointment {
   expires_at      DateTime?
   cancel_reason   String?
   cancelled_by_id String?
+  rating          Int?
+  feedback        String?
   created_at      DateTime          @default(now())
   updated_at      DateTime          @updatedAt
   deleted_at      DateTime?
@@ -206,6 +210,8 @@ model VisitNote {
   appointment        Appointment @relation(fields: [appointment_id], references: [id], onDelete: Cascade)
   doctor_notes       String
   prescription       Json?       // Array<{ medicine, dosage, frequency, duration }>
+  vitals             Json?       // { bp, pulse, temp, spo2 }
+  diagnosis_tags     Json?       // string[]
   ai_patient_summary String?
   ai_follow_up       Json?       // string[]
   ai_status          AiStatus    @default(pending)
@@ -248,6 +254,7 @@ model Notification {
   next_retry_at  DateTime?
   payload        Json?
   sent_at        DateTime?
+  read_at        DateTime?
   created_at     DateTime            @default(now())
   updated_at     DateTime            @updatedAt
 
@@ -326,6 +333,7 @@ model SystemConfig {
   waitlist_claim_minutes       Int      @default(15)
   max_retry_attempts           Int      @default(3)
   system_maintenance_mode      Boolean  @default(false)
+  announcement_text            String?
   updated_at                   DateTime @updatedAt
 }
 

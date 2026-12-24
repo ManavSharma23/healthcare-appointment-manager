@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Design System — PulseCare</title>
+  <meta name="description" content="PulseCare design tokens, color roles, status badges, typography, and accessible component primitives.">
+  <meta name="theme-color" content="#0f766e">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <a href="#designRoot" class="skip-link">Skip to design tokens</a>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a href="/" class="brand">
+        <img src="/favicon.svg" alt="PulseCare logo" width="28" height="28">
+        <span>PulseCare Design System</span>
+      </a>
+      <nav aria-label="Design navigation" class="header-nav">
+        <a href="/">Home</a>
+        <a href="/app">Open app</a>
+        <a href="/docs">API Docs</a>
+        <button id="themeToggleBtn" type="button" class="btn btn-secondary btn-sm">Dark mode</button>
+      </nav>
+    </div>
+  </header>
+
+  <main id="designRoot" class="container section stack-lg" tabindex="-1">
+    <div>
+      <h1>Design Tokens &amp; Components</h1>
+      <p class="muted">Shared semantic tokens across Patient, Doctor (Forest Teal) and Admin (Dark Slate + Amber), meeting WCAG 2.1 AA contrast in both Light and Dark themes.</p>
+    </div>
+
+    <section class="card stack-sm">
+      <h2>Color Roles</h2>
+      <div class="feature-grid">
+        <div class="list-card"><strong>Clinical Primary</strong><div class="meta-line"><code>--primary</code> · #0F6B60 / #2DD4BF</div></div>
+        <div class="list-card"><strong>Clinical Sidebar</strong><div class="meta-line"><code>--sidebar-bg</code> · #072925</div></div>
+        <div class="list-card"><strong>Admin Slate</strong><div class="meta-line"><code>[data-role="admin"]</code> · #0D1724</div></div>
+        <div class="list-card"><strong>Admin Amber</strong><div class="meta-line"><code>--mint</code> · #F5A524</div></div>
+      </div>
+    </section>
+
+    <section class="card stack-sm">
+      <h2>Fixed Status Badges (Always Paired With Text)</h2>
+      <div class="btn-group">
+        <span class="badge status-confirmed">Confirmed</span>
+        <span class="badge status-completed">Completed</span>
+        <span class="badge status-held">Held</span>
+        <span class="badge status-cancelled">Cancelled</span>
+        <span class="badge status-no_show">No show</span>
+        <span class="status-dot-pill dot-active">Active</span>
+        <span class="status-dot-pill dot-inactive">Inactive</span>
+      </div>
+    </section>
+
+    <section class="card stack-sm">
+      <h2>Button Primitives (≥ 42px Touch Targets)</h2>
+      <div class="btn-group">
+        <button type="button" class="btn btn-primary">Primary action</button>
+        <button type="button" class="btn btn-secondary">Secondary</button>
+        <button type="button" class="btn btn-mint">Mint CTA</button>
+        <button type="button" class="btn btn-danger-outline">Destructive outline</button>
+        <button type="button" class="btn btn-danger">Danger confirm</button>
+      </div>
+    </section>
+
+    <section class="card stack-sm">
+      <h2>Typography &amp; Motion</h2>
+      <p style="margin:0;">UI copy uses the native system sans-serif stack (<code>--font-sans</code>) for zero network font blocking; audit logs, slot times, and KPIs use <code>--font-mono</code>. All interactive transitions run at <code>150–260ms</code> and disable automatically under <code>prefers-reduced-motion: reduce</code>.</p>
+    </section>
+  </main>
+
+  <script type="module" src="/js/landing.js"></script>
+</body>
+</html>
