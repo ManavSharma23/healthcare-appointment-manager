@@ -7745,329 +7745,41 @@ section[id],
 .ba-overlay {
   position: absolute;
   inset: 0;
-  width: 50%;
-  overflow: hidden;
-  border-right: 2px solid #2dd4bf;
-}
-
-.ba-overlay img {
   width: 100%;
-  max-width: none;
-  height: 100%;
-  object-fit: cover;
-  object-position: top left;
-}
-
-.ba-range {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  opacity: 0;
-  cursor: ew-resize;
-  z-index: 4;
-}
-
-.ba-badge {
-  position: absolute;
-  top: 0.75rem;
-  padding: 0.25rem 0.65rem;
-  border-radius: 999px;
-  background: rgba(7, 41, 37, 0.86);
-  color: #6ee7b7;
-  font-size: 0.74rem;
-  font-weight: 700;
-  z-index: 3;
-}
-
-.ba-badge-left {
-  left: 0.75rem;
-}
-
-.ba-badge-right {
-  right: 0.75rem;
-  color: #93c5fd;
-}
-
-/* 5. Spiral Gallery (/lab) */
-.spiral-stage {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  gap: 0.85rem;
-  min-height: 210px;
-  perspective: 1000px;
-  padding: 1rem 0;
-}
-
-.spiral-card {
-  width: 210px;
-  padding: 1rem;
-  border-radius: 14px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  box-shadow: var(--shadow);
-  cursor: pointer;
-  transition:
-    transform 340ms cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 260ms ease,
-    border-color 200ms ease;
-}
-
-.spiral-card.is-focus {
-  border-color: #10b981;
-  box-shadow: 0 18px 38px rgba(7, 41, 37, 0.18);
-}
-
-/* 6. Exploded View (/architecture) */
-.exploded-stage {
-  perspective: 1100px;
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-  padding: 1rem 0;
-}
-
-.exploded-layer {
-  padding: 0.9rem 1.15rem;
-  border-radius: 12px;
-  border: 1.5px solid var(--border);
-  background: var(--surface);
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  transition:
-    transform 380ms cubic-bezier(0.22, 1, 0.36, 1),
-    box-shadow 300ms ease,
-    border-color 220ms ease;
-}
-
-.exploded-stage.is-exploded .exploded-layer:nth-child(1) {
-  transform: rotateX(16deg) translateY(-10px) translateZ(36px);
-  border-color: #10b981;
-  box-shadow: 0 18px 34px rgba(16, 185, 129, 0.14);
-}
-
-.exploded-stage.is-exploded .exploded-layer:nth-child(2) {
-  transform: rotateX(16deg) translateY(-2px) translateZ(18px);
-  border-color: #3b82f6;
-  box-shadow: 0 16px 30px rgba(59, 130, 246, 0.14);
-}
-
-.exploded-stage.is-exploded .exploded-layer:nth-child(3) {
-  transform: rotateX(16deg) translateY(6px) translateZ(0px);
-  border-color: #f59e0b;
-  box-shadow: 0 14px 26px rgba(245, 158, 11, 0.14);
-}
-
-.exploded-stage.is-exploded .exploded-layer:nth-child(4) {
-  transform: rotateX(16deg) translateY(14px) translateZ(-18px);
-  border-color: #8b5cf6;
-  box-shadow: 0 12px 24px rgba(139, 92, 246, 0.14);
-}
-
-/* 7. ASCII Telemetry Box (/architecture) */
-.ascii-telemetry-box {
-  padding: 0.85rem 1rem;
-  border-radius: 10px;
-  background: #061412;
-  color: #34d399;
-  font-family: var(--font-mono);
-  font-size: 0.78rem;
-  line-height: 1.4;
-  white-space: pre;
-  overflow-x: auto;
-  border: 1px solid rgba(52, 211, 153, 0.25);
-}
-
-/* 8. Particle Portrait Canvas (/features) */
-.particle-hero-box {
-  position: relative;
-  border-radius: 14px;
-  background: #061b18;
-  border: 1px solid rgba(52, 211, 153, 0.25);
-  overflow: hidden;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  padding: 1rem 1.25rem;
-}
-
-#particlePortraitCanvas {
-  width: 240px;
-  height: 130px;
-  display: block;
-  flex-shrink: 0;
-}
-
-/* 9. Dither Explosion Canvas (/security) */
-.sec-layers-track {
-  position: relative;
-}
-
-#ditherExplosionCanvas {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
+  clip-path: inset(0 calc(100% - var(--ba-pct, 50%)) 0 0);
   pointer-events: none;
-  z-index: 6;
-}
-
-@media (max-width: 780px) {
-  .image-accordion {
-    flex-direction: column;
-    height: auto;
-  }
-
-  .accordion-panel {
-    height: 180px;
-  }
-
-  .spiral-stage {
-    flex-wrap: wrap;
-  }
-
-  .particle-hero-box {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .btn-venom::before,
-  .accordion-panel,
-  .spiral-card,
-  .exploded-layer {
-    transition: none !important;
-    transform: none !important;
-  }
-
-  .liquid-hover-target:hover img {
-    filter: none !important;
-  }
-}
-
-/* ============================================================================
-   10 Advanced Visual Animations & Transitions
-   ============================================================================ */
-
-/* 1. Venom Button (magnetic liquid blob fill) */
-.btn-venom {
-  position: relative;
-  overflow: hidden;
-  isolation: isolate;
-}
-
-.btn-venom::before {
-  content: '';
-  position: absolute;
-  left: var(--vx, 50%);
-  top: var(--vy, 50%);
-  width: 0;
-  height: 0;
-  border-radius: 50%;
-  background: radial-gradient(circle, #34d399 0%, #059669 70%);
-  transform: translate(-50%, -50%);
-  transition:
-    width 340ms cubic-bezier(0.22, 1, 0.36, 1),
-    height 340ms cubic-bezier(0.22, 1, 0.36, 1);
-  z-index: -1;
-}
-
-.btn-venom:hover::before {
-  width: 280px;
-  height: 280px;
-}
-
-/* 2. Liquid Distortion SVG hover */
-.liquid-hover-target:hover img {
-  filter: url(#liquidDistortFilter);
-}
-
-/* 3. Image Accordion (Home) */
-.image-accordion {
-  display: flex;
-  gap: 0.75rem;
-  height: 360px;
-}
-
-.accordion-panel {
-  position: relative;
-  flex: 1;
-  border-radius: 14px;
-  overflow: hidden;
-  border: 1px solid var(--border);
-  cursor: pointer;
-  background: #072925;
-  transition:
-    flex 380ms cubic-bezier(0.22, 1, 0.36, 1),
-    border-color 200ms ease;
-}
-
-.accordion-panel.active,
-.accordion-panel:hover {
-  flex: 3.2;
-  border-color: #10b981;
-}
-
-.accordion-panel img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: top left;
-  display: block;
-  transition: transform 380ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.accordion-panel-label {
-  position: absolute;
-  left: 0.75rem;
-  right: 0.75rem;
-  bottom: 0.75rem;
-  padding: 0.55rem 0.85rem;
-  border-radius: 10px;
-  background: rgba(7, 41, 37, 0.88);
-  backdrop-filter: blur(8px);
-  color: #f8fafc;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  font-size: 0.82rem;
-}
-
-/* 4. Before / After Slider (/lab) */
-.before-after-wrap {
-  position: relative;
-  border-radius: 14px;
-  overflow: hidden;
-  border: 1px solid var(--border);
-  max-width: 960px;
-  margin: 0 auto;
-  user-select: none;
-}
-
-.before-after-wrap img {
-  display: block;
-  width: 100%;
-  height: auto;
-}
-
-.ba-overlay {
-  position: absolute;
-  inset: 0;
-  width: 50%;
-  overflow: hidden;
-  border-right: 2px solid #2dd4bf;
 }
 
 .ba-overlay img {
   width: 100%;
-  max-width: none;
   height: 100%;
   object-fit: cover;
   object-position: top left;
+}
+
+.ba-handle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: var(--ba-pct, 50%);
+  width: 2px;
+  background: #2dd4bf;
+  z-index: 3;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ba-handle span {
+  background: #072925;
+  color: #6ee7b7;
+  border: 2px solid #2dd4bf;
+  border-radius: 999px;
+  padding: 0.22rem 0.45rem;
+  font-size: 0.68rem;
+  font-weight: 800;
+  white-space: nowrap;
 }
 
 .ba-range {
