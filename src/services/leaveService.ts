@@ -1,5 +1,9 @@
+import { Prisma } from '@prisma/client';
 import { prisma } from '../db/prisma';
-import { appEventEmitter } from '../events/eventEmitter';
+import { env } from '../config/env';
+import { AppError } from '../utils/errors';
+import { getDayBoundsUtc, toDbDate } from './slotService';
+import { enqueueOutboxEvent } from './outboxService';
 
 export async function addDoctorLeave(userId: string, date: string, reason?: string) {
   const doctorProfile = await prisma.doctorProfile.findUnique({
@@ -7,49 +11,58 @@ export async function addDoctorLeave(userId: string, date: string, reason?: stri
   });
 
   if (!doctorProfile) {
-    throw new Error('Doctor profile not found');
+    throw new AppError('Doctor profile not found', 404, 'DOCTOR_NOT_FOUND');
   }
 
-  // Create leave record
-  const leave = await prisma.doctorLeave.create({
-    data: {
-      doctor_id: doctorProfile.id,
-      date,
-      reason: reason || 'Doctor marked on leave',
-    },
-  });
+  const timezone = doctorProfile.timezone || env.CLINIC_TIMEZONE;
+  const { start: startOfDay, end: endOfDay } = getDayBoundsUtc(date, timezone);
 
-  // Find all confirmed or held appointments on this date
-  const startOfDay = new Date(`${date}T00:00:00.000Z`);
-  const endOfDay = new Date(`${date}T23:59:59.999Z`);
+  try {
+    return await prisma.$transaction(async (tx) => {
+      const leave = await tx.doctorLeave.create({
+        data: {
+          doctor_id: doctorProfile.id,
+          date: toDbDate(date),
+          reason: reason || 'Doctor marked on leave',
+        },
+      });
 
-  const affectedAppointments = await prisma.appointment.findMany({
-    where: {
-      doctor_id: userId,
-      status: { in: ['confirmed', 'held'] },
-      slot_start: {
-        gte: startOfDay,
-        lte: endOfDay,
-      },
-    },
-  });
+      const affectedAppointments = await tx.appointment.findMany({
+        where: {
+          doctor_id: userId,
+          status: { in: ['confirmed', 'held'] },
+          slot_start: { gte: startOfDay, lte: endOfDay },
+        },
+      });
 
-  // Cancel affected appointments and emit leave.conflict events
-  for (const appt of affectedAppointments) {
-    await prisma.appointment.update({
-      where: { id: appt.id },
-      data: { status: 'cancelled' },
+      if (affectedAppointments.length > 0) {
+        await tx.appointment.updateMany({
+          where: { id: { in: affectedAppointments.map((a) => a.id) } },
+          data: {
+            status: 'cancelled',
+            expires_at: null,
+            cancel_reason: reason || 'doctor_on_leave',
+          },
+        });
+
+        for (const appt of affectedAppointments) {
+          await enqueueOutboxEvent(tx, 'leave.conflict', {
+            appointmentId: appt.id,
+            patientId: appt.patient_id,
+            doctorId: appt.doctor_id,
+            slotStart: appt.slot_start.toISOString(),
+            slotEnd: appt.slot_end.toISOString(),
+            reason: reason || 'Doctor marked on leave for this date',
+          });
+        }
+      }
+
+      return { leave, cancelledAppointmentsCount: affectedAppointments.length };
     });
-
-    appEventEmitter.emit('leave.conflict', {
-      appointmentId: appt.id,
-      patientId: appt.patient_id,
-      doctorId: appt.doctor_id,
-      slotStart: appt.slot_start,
-      slotEnd: appt.slot_end,
-      reason: reason || 'Doctor marked on leave for this date',
-    });
+  } catch (err) {
+    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+      throw new AppError(`Doctor already has leave scheduled for ${date}`, 409, 'DUPLICATE_LEAVE');
+    }
+    throw err;
   }
-
-  return { leave, cancelledAppointmentsCount: affectedAppointments.length };
 }
