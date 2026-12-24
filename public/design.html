@@ -1,78 +1,599 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Design System — PulseCare</title>
-  <meta name="description" content="PulseCare design tokens, color roles, status badges, typography, and accessible component primitives.">
-  <meta name="theme-color" content="#0f766e">
-  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
-  <link rel="stylesheet" href="/styles.css">
-</head>
-<body>
-  <a href="#designRoot" class="skip-link">Skip to design tokens</a>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Design System — PulseCare</title>
+    <meta
+      name="description"
+      content="PulseCare design tokens, role themes, contrast ratios, status badges, form states, typography, spacing, motion, and component specimens."
+    />
+    <meta name="theme-color" content="#072925" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body class="landing-body">
+    <a href="#designRoot" class="skip-link">Skip to design tokens</a>
 
-  <header class="site-header">
-    <div class="container header-inner">
-      <a href="/" class="brand">
-        <img src="/favicon.svg" alt="PulseCare logo" width="28" height="28">
-        <span>PulseCare Design System</span>
-      </a>
-      <nav aria-label="Design navigation" class="header-nav">
+    <header class="site-header landing-header">
+      <div class="container header-inner">
+        <a href="/" class="brand brand-light">
+          <img src="/favicon.svg" alt="PulseCare logo" width="28" height="28" />
+          <span>PulseCare Design System</span>
+        </a>
+
+        <nav aria-label="Design navigation" class="header-nav desktop-nav">
+          <a href="/">Home</a>
+          <a href="/features">Features</a>
+          <a href="/docs">API Docs</a>
+          <button id="themeToggleBtn" type="button" class="btn btn-ghost-light btn-sm">
+            Dark mode
+          </button>
+          <a href="/app?role=patient" class="btn btn-emerald btn-sm">Open app</a>
+        </nav>
+
+        <button
+          id="mobileMenuBtn"
+          type="button"
+          class="mobile-menu-btn"
+          aria-label="Toggle navigation menu"
+          aria-expanded="false"
+          aria-controls="mobileNavDrawer"
+        >
+          <span></span>
+          <span></span>
+          <span></span>
+        </button>
+      </div>
+
+      <nav id="mobileNavDrawer" class="mobile-nav-drawer hidden" aria-label="Mobile navigation">
         <a href="/">Home</a>
-        <a href="/app">Open app</a>
+        <a href="/features">Features</a>
         <a href="/docs">API Docs</a>
-        <button id="themeToggleBtn" type="button" class="btn btn-secondary btn-sm">Dark mode</button>
+        <div class="mobile-nav-actions">
+          <button id="mobileThemeToggleBtn" type="button" class="btn btn-ghost-light btn-sm">
+            Dark mode
+          </button>
+          <a href="/app?role=patient" class="btn btn-emerald btn-sm">Open app</a>
+        </div>
       </nav>
+    </header>
+
+    <section class="features-hero">
+      <div class="container features-hero-inner">
+        <h1>Design Tokens &amp; Components</h1>
+        <p class="features-hero-sub">
+          Shared tokens across Patient and Doctor (Forest Teal) and Admin (Dark Slate + Amber).
+          Click any token or hex value to copy.
+        </p>
+      </div>
+    </section>
+
+    <div class="container design-layout">
+      <!-- Sidebar jump rail -->
+      <aside class="design-sidebar" aria-label="Design system sections">
+        <span class="design-rail-title">Sections</span>
+        <a href="#sec-colors">Color roles</a>
+        <a href="#sec-roles">Role themes</a>
+        <a href="#sec-light-dark">Light &amp; Dark</a>
+        <a href="#sec-badges">Status badges &amp; icons</a>
+        <a href="#sec-buttons">Buttons &amp; states</a>
+        <a href="#sec-forms">Form fields</a>
+        <a href="#sec-type-space">Type, spacing &amp; radius</a>
+        <a href="#sec-motion-feedback">Motion &amp; feedback</a>
+        <a href="#sec-patterns">Tables, modals &amp; tabs</a>
+        <a href="#sec-do-dont">Do &amp; Don't</a>
+      </aside>
+
+      <main id="designRoot" class="design-main stack-lg" tabindex="-1">
+        <!-- 1. Color roles with click-to-copy + WCAG contrast -->
+        <section id="sec-colors" class="card stack-sm">
+          <div class="list-card-top">
+            <h2>Color roles</h2>
+            <span class="muted">Click any swatch to copy hex</span>
+          </div>
+          <div class="swatch-grid">
+            <button type="button" class="swatch-card copy-token-btn" data-copy-value="#0F6B60">
+              <span class="swatch-block" style="background: #0f6b60"></span>
+              <div class="swatch-meta">
+                <strong>Clinical Primary</strong>
+                <code>--primary</code>
+                <div class="swatch-foot">
+                  <span>#0F6B60</span>
+                  <span class="contrast-pill">6.4:1 AA</span>
+                </div>
+              </div>
+            </button>
+
+            <button type="button" class="swatch-card copy-token-btn" data-copy-value="#2DD4BF">
+              <span class="swatch-block" style="background: #2dd4bf"></span>
+              <div class="swatch-meta">
+                <strong>Primary (dark)</strong>
+                <code>--primary</code>
+                <div class="swatch-foot">
+                  <span>#2DD4BF</span>
+                  <span class="contrast-pill">11.2:1 AAA</span>
+                </div>
+              </div>
+            </button>
+
+            <button type="button" class="swatch-card copy-token-btn" data-copy-value="#072925">
+              <span class="swatch-block" style="background: #072925"></span>
+              <div class="swatch-meta">
+                <strong>Clinical Sidebar</strong>
+                <code>--sidebar-bg</code>
+                <div class="swatch-foot">
+                  <span>#072925</span>
+                  <span class="contrast-pill">15.4:1 AAA</span>
+                </div>
+              </div>
+            </button>
+
+            <button type="button" class="swatch-card copy-token-btn" data-copy-value="#0D1724">
+              <span class="swatch-block" style="background: #0d1724"></span>
+              <div class="swatch-meta">
+                <strong>Admin Slate</strong>
+                <code>[data-role="admin"]</code>
+                <div class="swatch-foot">
+                  <span>#0D1724</span>
+                  <span class="contrast-pill">16.2:1 AAA</span>
+                </div>
+              </div>
+            </button>
+
+            <button type="button" class="swatch-card copy-token-btn" data-copy-value="#F5A524">
+              <span class="swatch-block" style="background: #f5a524"></span>
+              <div class="swatch-meta">
+                <strong>Admin Amber</strong>
+                <code>--mint</code>
+                <div class="swatch-foot">
+                  <span>#F5A524</span>
+                  <span class="contrast-pill">8.9:1 AAA</span>
+                </div>
+              </div>
+            </button>
+          </div>
+        </section>
+
+        <!-- 2. Role themes -->
+        <section id="sec-roles" class="card stack-sm">
+          <h2>Role themes</h2>
+          <div class="role-theme-grid">
+            <div class="role-mini-card">
+              <div class="role-mini-rail" style="background: #072925">
+                <span class="mini-bar" style="background: #2dd4bf"></span>
+                <span class="mini-bar"></span>
+                <span class="mini-bar"></span>
+              </div>
+              <div class="role-mini-body">
+                <strong>Patient</strong>
+                <button type="button" class="btn btn-primary btn-sm">Action</button>
+              </div>
+            </div>
+
+            <div class="role-mini-card">
+              <div class="role-mini-rail" style="background: #072925">
+                <span class="mini-bar" style="background: #60a5fa"></span>
+                <span class="mini-bar"></span>
+                <span class="mini-bar"></span>
+              </div>
+              <div class="role-mini-body">
+                <strong>Doctor</strong>
+                <button type="button" class="btn btn-primary btn-sm">Action</button>
+              </div>
+            </div>
+
+            <div class="role-mini-card">
+              <div class="role-mini-rail" style="background: #0d1724">
+                <span class="mini-bar" style="background: #f5a524"></span>
+                <span class="mini-bar"></span>
+                <span class="mini-bar"></span>
+              </div>
+              <div class="role-mini-body">
+                <strong>Admin</strong>
+                <button
+                  type="button"
+                  class="btn btn-sm"
+                  style="
+                    background: #f5a524;
+                    color: #0d1724;
+                    border-color: #f5a524;
+                    font-weight: 700;
+                  "
+                >
+                  Action
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 3. Side-by-side Light & Dark preview -->
+        <section id="sec-light-dark" class="card stack-sm">
+          <h2>Live Light &amp; Dark side-by-side</h2>
+          <div class="dual-theme-grid">
+            <div class="theme-specimen theme-specimen-light">
+              <div class="list-card-top">
+                <strong>Light surface</strong>
+                <span class="badge status-confirmed">✓ Confirmed</span>
+              </div>
+              <p>
+                Surface <code>#FFFFFF</code> · Text <code>#0F1B19</code> · Contrast
+                <code>17.1:1</code>
+              </p>
+              <button type="button" class="btn btn-primary btn-sm">Confirm slot</button>
+            </div>
+            <div class="theme-specimen theme-specimen-dark">
+              <div class="list-card-top">
+                <strong>Dark surface</strong>
+                <span class="badge status-held">⏱ Held</span>
+              </div>
+              <p>
+                Surface <code>#10201E</code> · Text <code>#EAF4F2</code> · Contrast
+                <code>14.2:1</code>
+              </p>
+              <button
+                type="button"
+                class="btn btn-sm"
+                style="background: #2dd4bf; color: #062a26; border-color: #2dd4bf; font-weight: 700"
+              >
+                Confirm slot
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- 4. Status badges & Icon set -->
+        <section id="sec-badges" class="design-two-col">
+          <article class="card stack-sm">
+            <h2>Status badges · icon + text</h2>
+            <div class="btn-group">
+              <span class="badge status-confirmed">✓ Confirmed</span>
+              <span class="badge status-completed">★ Completed</span>
+              <span class="badge status-held">⏱ Held</span>
+              <span class="badge status-cancelled">✕ Cancelled</span>
+              <span class="badge status-no_show">– No show</span>
+              <span class="status-dot-pill dot-active">Active</span>
+              <span class="status-dot-pill dot-inactive">Inactive</span>
+            </div>
+            <details class="snippet-details">
+              <summary>Code snippet</summary>
+              <pre
+                class="arch-code"
+              ><code>&lt;span class="badge status-confirmed"&gt;✓ Confirmed&lt;/span&gt;</code></pre>
+            </details>
+          </article>
+
+          <article class="card stack-sm">
+            <h2>Core icon set</h2>
+            <div id="designIconGallery" class="icon-gallery-grid"></div>
+          </article>
+        </section>
+
+        <!-- 5. Buttons & States -->
+        <section id="sec-buttons" class="card stack-sm">
+          <h2>Buttons · 42px minimum</h2>
+          <div class="btn-group">
+            <button type="button" class="btn btn-primary">Primary</button>
+            <button type="button" class="btn btn-secondary">Secondary</button>
+            <button type="button" class="btn btn-mint">Mint CTA</button>
+            <button type="button" class="btn btn-danger-outline">Delete</button>
+            <button type="button" class="btn btn-danger">Confirm delete</button>
+          </div>
+
+          <span class="label" style="margin-top: 0.5rem">States</span>
+          <div class="btn-group">
+            <button type="button" class="btn btn-primary btn-sm">Default</button>
+            <button
+              type="button"
+              class="btn btn-primary btn-sm"
+              style="background: var(--primary-hover)"
+            >
+              Hover
+            </button>
+            <button type="button" class="btn btn-primary btn-sm design-focus-ring">Focus</button>
+            <button type="button" class="btn btn-primary btn-sm is-loading" disabled>
+              Saving…
+            </button>
+            <button type="button" class="btn btn-primary btn-sm" disabled>Disabled</button>
+          </div>
+
+          <details class="snippet-details">
+            <summary>Code snippet</summary>
+            <pre
+              class="arch-code"
+            ><code>&lt;button type="button" class="btn btn-primary"&gt;Primary&lt;/button&gt;</code></pre>
+          </details>
+        </section>
+
+        <!-- 6. Form fields -->
+        <section id="sec-forms" class="card stack-sm">
+          <h2>Form fields</h2>
+          <div class="form-states-grid">
+            <label class="stack-xs">
+              <span class="label">Email</span>
+              <input type="email" class="input" value="name@clinic.com" readonly />
+              <span class="field-hint">Helper text</span>
+            </label>
+            <label class="stack-xs">
+              <span class="label">Specialisation</span>
+              <input type="text" class="input design-input-focused" value="Cardiology" readonly />
+              <span class="field-hint">Focused</span>
+            </label>
+            <label class="stack-xs">
+              <span class="label">Password</span>
+              <input type="password" class="input design-input-error" value="12345" readonly />
+              <span class="field-hint field-hint-error">Use at least 10 characters</span>
+            </label>
+          </div>
+        </section>
+
+        <!-- 7. Type scale + Spacing & Radius -->
+        <section id="sec-type-space" class="design-two-col">
+          <article class="card stack-sm">
+            <h2>Type scale</h2>
+            <div class="type-scale-list">
+              <div class="type-scale-row">
+                <span style="font-size: 2rem; font-weight: 700; line-height: 1.1">Page title</span>
+                <code>32px / 700</code>
+              </div>
+              <div class="type-scale-row">
+                <span style="font-size: 1.375rem; font-weight: 700">Section heading</span>
+                <code>22px / 700</code>
+              </div>
+              <div class="type-scale-row">
+                <span style="font-size: 0.9375rem; font-weight: 400"
+                  >Body text for everyday reading</span
+                >
+                <code>15px / 400</code>
+              </div>
+              <div class="type-scale-row">
+                <span style="font-size: 0.75rem; font-weight: 500; color: var(--muted)"
+                  >Caption and helper text</span
+                >
+                <code>12px / 500</code>
+              </div>
+              <div class="type-scale-row">
+                <span style="font-family: var(--font-mono); font-size: 1.125rem; font-weight: 600"
+                  >11:30 · KPI 25%</span
+                >
+                <code>18px / 600</code>
+              </div>
+            </div>
+          </article>
+
+          <article class="card stack-sm">
+            <h2>Spacing and radius</h2>
+            <div class="spacing-scale-row" aria-label="Spacing scale">
+              <div class="space-sample">
+                <span style="width: 8px; height: 8px"></span><code>4</code>
+              </div>
+              <div class="space-sample">
+                <span style="width: 12px; height: 12px"></span><code>8</code>
+              </div>
+              <div class="space-sample">
+                <span style="width: 16px; height: 16px"></span><code>12</code>
+              </div>
+              <div class="space-sample">
+                <span style="width: 20px; height: 20px"></span><code>16</code>
+              </div>
+              <div class="space-sample">
+                <span style="width: 28px; height: 28px"></span><code>24</code>
+              </div>
+              <div class="space-sample">
+                <span style="width: 36px; height: 36px"></span><code>32</code>
+              </div>
+              <div class="space-sample">
+                <span style="width: 48px; height: 48px"></span><code>48</code>
+              </div>
+            </div>
+            <div class="radius-scale-row" aria-label="Corner radius scale">
+              <div class="radius-sample">
+                <span style="border-radius: 6px"></span><code>6 badge</code>
+              </div>
+              <div class="radius-sample">
+                <span style="border-radius: 10px"></span><code>10 input</code>
+              </div>
+              <div class="radius-sample">
+                <span style="border-radius: 16px"></span><code>16 card</code>
+              </div>
+              <div class="radius-sample">
+                <span style="border-radius: 999px"></span><code>pill</code>
+              </div>
+            </div>
+          </article>
+        </section>
+
+        <!-- 8. Motion & Feedback states -->
+        <section id="sec-motion-feedback" class="design-two-col">
+          <article class="card stack-sm">
+            <h2>Motion</h2>
+            <div class="motion-bars">
+              <div class="motion-row">
+                <span>Hover, press</span>
+                <div class="motion-track"><div style="width: 55%"></div></div>
+                <code>150ms</code>
+              </div>
+              <div class="motion-row">
+                <span>Menu, toast</span>
+                <div class="motion-track"><div style="width: 74%"></div></div>
+                <code>200ms</code>
+              </div>
+              <div class="motion-row">
+                <span>Modal, drawer</span>
+                <div class="motion-track"><div style="width: 94%"></div></div>
+                <code>260ms</code>
+              </div>
+            </div>
+            <p class="muted" style="margin: 0; font-size: 0.8rem">
+              Turns off automatically with <code>prefers-reduced-motion: reduce</code>.
+            </p>
+          </article>
+
+          <article class="card stack-sm">
+            <h2>Feedback states</h2>
+            <div class="design-toast-specimen">
+              <span>✓ Appointment confirmed</span>
+              <button
+                id="demoToastTrigger"
+                type="button"
+                class="btn btn-sm"
+                style="
+                  background: transparent;
+                  color: #34d399;
+                  border: none;
+                  padding: 0.2rem 0.4rem;
+                "
+              >
+                Trigger live
+              </button>
+            </div>
+            <div class="design-skeleton-stack" aria-hidden="true">
+              <span class="skel-line" style="width: 88%"></span>
+              <span class="skel-line" style="width: 68%"></span>
+            </div>
+            <div class="design-empty-specimen">
+              <strong>No appointments yet</strong>
+              <span class="muted">Pick a doctor to book your first visit.</span>
+            </div>
+          </article>
+        </section>
+
+        <!-- 9. Tables, Modals, Tabs & Dropdowns -->
+        <section id="sec-patterns" class="card stack-md">
+          <div class="list-card-top" style="flex-wrap: wrap; gap: 0.75rem">
+            <h2>Tables, modals, tabs &amp; dropdowns</h2>
+            <div class="btn-group">
+              <select
+                class="input"
+                style="width: auto; min-width: 160px"
+                aria-label="Specialisation filter specimen"
+              >
+                <option>All specialisations</option>
+                <option>Cardiology</option>
+                <option>Neurology</option>
+              </select>
+              <button id="openDesignModalBtn" type="button" class="btn btn-secondary btn-sm">
+                Preview modal
+              </button>
+            </div>
+          </div>
+
+          <div class="tab-bar" role="tablist" aria-label="Specimen tabs">
+            <button
+              type="button"
+              class="tab-btn active design-demo-tab"
+              data-tab-msg="Showing upcoming bookings table."
+            >
+              Upcoming
+            </button>
+            <button
+              type="button"
+              class="tab-btn design-demo-tab"
+              data-tab-msg="Showing completed visits and prescriptions."
+            >
+              Completed
+            </button>
+            <button
+              type="button"
+              class="tab-btn design-demo-tab"
+              data-tab-msg="Showing cancelled and no-show audit rows."
+            >
+              Cancelled
+            </button>
+          </div>
+          <p id="designTabCaption" class="muted" style="margin: 0">
+            Showing upcoming bookings table.
+          </p>
+
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Patient</th>
+                  <th>Clinician</th>
+                  <th>Time (IST)</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Jane Doe</td>
+                  <td>Dr. Sarah Jenkins</td>
+                  <td><code>10:00</code></td>
+                  <td><span class="badge status-confirmed">✓ Confirmed</span></td>
+                </tr>
+                <tr>
+                  <td>Alex Rivera</td>
+                  <td>Dr. Arjun Mehta</td>
+                  <td><code>11:30</code></td>
+                  <td><span class="badge status-held">⏱ Held</span></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- 10. Do & Don't -->
+        <section id="sec-do-dont" class="card stack-sm">
+          <h2>Do &amp; Don't</h2>
+          <div class="do-dont-grid">
+            <article class="do-card">
+              <span class="do-tag">DO</span>
+              <strong>Pair status colours with text &amp; icon</strong>
+              <p class="muted">
+                Always render <code>✓ Confirmed</code> or <code>⏱ Held</code> so colour-blind users
+                never guess state.
+              </p>
+            </article>
+            <article class="dont-card">
+              <span class="dont-tag">DON'T</span>
+              <strong>Use unlabelled colour dots</strong>
+              <p class="muted">
+                Avoid bare green/red circles without accompanying text or <code>aria-label</code>.
+              </p>
+            </article>
+            <article class="do-card">
+              <span class="do-tag">DO</span>
+              <strong>Build DOM nodes with textContent</strong>
+              <p class="muted">
+                Use <code>document.createElement</code> and <code>textContent</code> for zero XSS
+                surface.
+              </p>
+            </article>
+            <article class="dont-card">
+              <span class="dont-tag">DON'T</span>
+              <strong>Interpolate user data into innerHTML</strong>
+              <p class="muted">
+                Never pass patient names, reasons, or notes into <code>.innerHTML</code>.
+              </p>
+            </article>
+          </div>
+        </section>
+      </main>
     </div>
-  </header>
 
-  <main id="designRoot" class="container section stack-lg" tabindex="-1">
-    <div>
-      <h1>Design Tokens &amp; Components</h1>
-      <p class="muted">Shared semantic tokens across Patient, Doctor (Forest Teal) and Admin (Dark Slate + Amber), meeting WCAG 2.1 AA contrast in both Light and Dark themes.</p>
-    </div>
-
-    <section class="card stack-sm">
-      <h2>Color Roles</h2>
-      <div class="feature-grid">
-        <div class="list-card"><strong>Clinical Primary</strong><div class="meta-line"><code>--primary</code> · #0F6B60 / #2DD4BF</div></div>
-        <div class="list-card"><strong>Clinical Sidebar</strong><div class="meta-line"><code>--sidebar-bg</code> · #072925</div></div>
-        <div class="list-card"><strong>Admin Slate</strong><div class="meta-line"><code>[data-role="admin"]</code> · #0D1724</div></div>
-        <div class="list-card"><strong>Admin Amber</strong><div class="meta-line"><code>--mint</code> · #F5A524</div></div>
+    <footer class="site-footer landing-footer">
+      <div class="container landing-footer-inner">
+        <div class="footer-brand-col">
+          <a href="/" class="brand brand-light">
+            <img src="/favicon.svg" alt="PulseCare logo" width="24" height="24" />
+            <span>PulseCare Design System</span>
+          </a>
+          <p class="footer-note">
+            WCAG 2.1 AA clinical palette · 0 innerHTML · 42px minimum touch targets.
+          </p>
+        </div>
+        <div class="footer-links-row">
+          <a href="/">Home</a>
+          <a href="/features">Features</a>
+          <a href="/docs">API Docs</a>
+          <a href="/app?role=patient">Open app</a>
+        </div>
       </div>
-    </section>
+    </footer>
 
-    <section class="card stack-sm">
-      <h2>Fixed Status Badges (Always Paired With Text)</h2>
-      <div class="btn-group">
-        <span class="badge status-confirmed">Confirmed</span>
-        <span class="badge status-completed">Completed</span>
-        <span class="badge status-held">Held</span>
-        <span class="badge status-cancelled">Cancelled</span>
-        <span class="badge status-no_show">No show</span>
-        <span class="status-dot-pill dot-active">Active</span>
-        <span class="status-dot-pill dot-inactive">Inactive</span>
-      </div>
-    </section>
-
-    <section class="card stack-sm">
-      <h2>Button Primitives (≥ 42px Touch Targets)</h2>
-      <div class="btn-group">
-        <button type="button" class="btn btn-primary">Primary action</button>
-        <button type="button" class="btn btn-secondary">Secondary</button>
-        <button type="button" class="btn btn-mint">Mint CTA</button>
-        <button type="button" class="btn btn-danger-outline">Destructive outline</button>
-        <button type="button" class="btn btn-danger">Danger confirm</button>
-      </div>
-    </section>
-
-    <section class="card stack-sm">
-      <h2>Typography &amp; Motion</h2>
-      <p style="margin:0;">UI copy uses the native system sans-serif stack (<code>--font-sans</code>) for zero network font blocking; audit logs, slot times, and KPIs use <code>--font-mono</code>. All interactive transitions run at <code>150–260ms</code> and disable automatically under <code>prefers-reduced-motion: reduce</code>.</p>
-    </section>
-  </main>
-
-  <script type="module" src="/js/landing.js"></script>
-</body>
+    <script type="module" src="/js/design.js"></script>
+  </body>
 </html>
