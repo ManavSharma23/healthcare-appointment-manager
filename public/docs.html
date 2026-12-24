@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>API Documentation — PulseCare</title>
+  <meta name="description" content="OpenAPI 3.0 interactive endpoint reference for the PulseCare Clinical Appointment Platform.">
+  <meta name="theme-color" content="#0f766e">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <a href="#docsRoot" class="skip-link">Skip to API endpoints</a>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a href="/" class="brand">
+        <img src="/favicon.svg" alt="PulseCare logo" width="28" height="28">
+        <span>PulseCare API Docs</span>
+      </a>
+      <nav aria-label="Documentation navigation" class="header-nav">
+        <a href="/">Home</a>
+        <a href="/app">Open app</a>
+        <a href="/docs/openapi.yaml" download="pulsecare-openapi.yaml" class="btn btn-secondary btn-sm">Download YAML</a>
+        <button id="themeToggleBtn" type="button" class="btn btn-secondary btn-sm">Dark mode</button>
+      </nav>
+    </div>
+  </header>
+
+  <main id="docsRoot" class="container section stack-md" tabindex="-1">
+    <div class="card-header">
+      <div>
+        <h1>OpenAPI 3.0 Reference</h1>
+        <p id="docsMeta" class="muted">Loading specification from <code>/docs/openapi.yaml</code>...</p>
+      </div>
+      <span class="badge badge-teal" id="docsVersion">v1.0.0</span>
+    </div>
+
+    <div class="form-row">
+      <input
+        id="docsSearch"
+        type="search"
+        class="input"
+        placeholder="Filter endpoints by path, method, or summary..."
+        aria-label="Filter API endpoints"
+      >
+      <select id="docsMethodFilter" class="input" aria-label="Filter by HTTP method">
+        <option value="">All methods</option>
+        <option value="GET">GET</option>
+        <option value="POST">POST</option>
+        <option value="PATCH">PATCH</option>
+        <option value="DELETE">DELETE</option>
+      </select>
+    </div>
+
+    <div id="docsList" class="stack-sm" aria-live="polite"></div>
+
+    <noscript>
+      <div class="card">
+        <p>JavaScript is required for the interactive explorer. Download the raw specification at <a href="/docs/openapi.yaml">/docs/openapi.yaml</a>.</p>
+      </div>
+    </noscript>
+  </main>
+
+  <script type="module" src="/js/docs.js"></script>
+</body>
+</html>

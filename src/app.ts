@@ -100,10 +100,34 @@ app.use('/superadmin', superAdminRoutes);
 
 // 404 handler for unknown API routes
 app.use((req: Request, res: Response, next: NextFunction) => {
-  if (req.path.startsWith('/auth') || req.path.startsWith('/patients') || req.path.startsWith('/doctors') || req.path.startsWith('/admin') || req.path.startsWith('/superadmin') || req.path.startsWith('/internal')) {
+  if (
+    req.path.startsWith('/auth') ||
+    req.path.startsWith('/patients') ||
+    req.path.startsWith('/doctors') ||
+    req.path.startsWith('/admin') ||
+    req.path.startsWith('/superadmin') ||
+    req.path.startsWith('/internal')
+  ) {
     return res.status(404).json({ error: 'Route not found' });
   }
   next();
+});
+
+// Interactive OpenAPI docs (enabled in dev/test and DEMO_MODE; disabled in non-demo production)
+const docsEnabled = !isProduction || env.DEMO_MODE;
+app.get('/docs/openapi.yaml', (_req: Request, res: Response) => {
+  if (!docsEnabled) {
+    return res.status(404).json({ error: 'API docs disabled in production' });
+  }
+  res.setHeader('Content-Type', 'application/yaml; charset=utf-8');
+  return res.sendFile(path.join(process.cwd(), 'docs', 'openapi.yaml'));
+});
+
+app.get('/docs', (_req: Request, res: Response) => {
+  if (!docsEnabled) {
+    return res.status(404).json({ error: 'API docs disabled in production' });
+  }
+  return res.sendFile(path.join(publicDir, 'docs.html'));
 });
 
 // Serve app.html for /app path
@@ -134,21 +158,32 @@ app.use((err: unknown, req: RequestWithId, res: Response, _next: NextFunction) =
 
   if (err instanceof Prisma.PrismaClientKnownRequestError) {
     if (err.code === 'P2002') {
-      return res.status(409).json({ error: 'Resource already exists', code: 'CONFLICT', requestId });
+      return res
+        .status(409)
+        .json({ error: 'Resource already exists', code: 'CONFLICT', requestId });
     }
     if (err.code === 'P2025') {
       return res.status(404).json({ error: 'Resource not found', code: 'NOT_FOUND', requestId });
     }
   }
 
-  if (err && typeof err === 'object' && 'type' in err && (err as { type?: string }).type === 'entity.parse.failed') {
+  if (
+    err &&
+    typeof err === 'object' &&
+    'type' in err &&
+    (err as { type?: string }).type === 'entity.parse.failed'
+  ) {
     return res.status(400).json({ error: 'Malformed JSON body', requestId });
   }
 
   logger.error({ err, requestId, path: req.path, method: req.method }, 'Unhandled server error');
 
   return res.status(500).json({
-    error: isProduction ? 'An unexpected error occurred' : err instanceof Error ? err.message : 'Internal Server Error',
+    error: isProduction
+      ? 'An unexpected error occurred'
+      : err instanceof Error
+        ? err.message
+        : 'Internal Server Error',
     requestId,
   });
 });

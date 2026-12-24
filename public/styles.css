@@ -422,6 +422,23 @@ textarea.input { min-height: 84px; resize: vertical; }
 .modal-copy { color: var(--text-muted); margin: 0.5rem 0 1.25rem; }
 .modal-actions { display: flex; justify-content: flex-end; gap: 0.5rem; }
 
+/* API docs explorer */
+.docs-endpoint { padding: 0; overflow: hidden; }
+.docs-summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.9rem 1.1rem;
+  cursor: pointer;
+  list-style: none;
+  flex-wrap: wrap;
+}
+.docs-summary::-webkit-details-marker { display: none; }
+.docs-left { display: flex; align-items: center; gap: 0.65rem; flex-wrap: wrap; }
+.docs-path { font-weight: 600; }
+.docs-body { padding: 0 1.1rem 1rem; border-top: 1px solid var(--border); padding-top: 0.85rem; }
+
 /* Responsive drawer */
 @media (max-width: 900px) {
   .app-shell { grid-template-columns: 1fr; }
