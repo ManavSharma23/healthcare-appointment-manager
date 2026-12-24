@@ -3,10 +3,10 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Architecture — PulseCare</title>
+    <title>System Architecture — PulseCare</title>
     <meta
       name="description"
-      content="PulseCare architecture: clickable hold, transactional outbox, and notification worker diagram plus engineering challenge notes."
+      content="Follow one time slot from two competing clicks to the final notification: atomic slot hold, transactional outbox, SKIP LOCKED worker, and dead-letter retries."
     />
     <meta name="theme-color" content="#072925" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
@@ -92,118 +92,298 @@
 
     <section class="features-hero">
       <div class="container features-hero-inner">
-        <h1>System Architecture</h1>
+        <h1>System architecture</h1>
         <p class="features-hero-sub">
-          Click any pipeline stage to inspect the PostgreSQL constraint, transactional outbox, and
-          retry worker.
+          Follow one time slot from two competing clicks to the final notification.
         </p>
       </div>
     </section>
 
     <main id="mainContent" class="page-transition-enter">
-      <section class="landing-section">
+      <section id="sec-story" class="landing-section">
         <div class="container stack-lg">
-          <div class="arch-diagram-wrap">
-            <div class="arch-nodes" role="tablist" aria-label="Architecture pipeline stages">
-              <button
-                type="button"
-                class="arch-node active"
-                role="tab"
-                aria-selected="true"
-                data-arch-node="hold"
-              >
-                <span class="arch-node-step">01</span>
-                <strong>Atomic Hold</strong>
-                <span class="muted">Partial unique index</span>
-              </button>
-              <span class="arch-arrow" aria-hidden="true">→</span>
-              <button
-                type="button"
-                class="arch-node"
-                role="tab"
-                aria-selected="false"
-                data-arch-node="outbox"
-              >
-                <span class="arch-node-step">02</span>
-                <strong>Transactional Outbox</strong>
-                <span class="muted">Same DB transaction</span>
-              </button>
-              <span class="arch-arrow" aria-hidden="true">→</span>
-              <button
-                type="button"
-                class="arch-node"
-                role="tab"
-                aria-selected="false"
-                data-arch-node="notify"
-              >
-                <span class="arch-node-step">03</span>
-                <strong>Notification Worker</strong>
-                <span class="muted">SKIP LOCKED + retries</span>
-              </button>
+          <!-- Unified Interactive Story Card -->
+          <div class="arch-story-card">
+            <!-- Top Bar: Step Tabs + Controls -->
+            <div class="arch-story-toolbar">
+              <div class="arch-step-tabs" role="tablist" aria-label="Architecture stages">
+                <button
+                  type="button"
+                  class="arch-step-tab active"
+                  role="tab"
+                  aria-selected="true"
+                  data-stage="hold"
+                >
+                  1 · Atomic hold
+                </button>
+                <button
+                  type="button"
+                  class="arch-step-tab"
+                  role="tab"
+                  aria-selected="false"
+                  data-stage="outbox"
+                >
+                  2 · Outbox
+                </button>
+                <button
+                  type="button"
+                  class="arch-step-tab"
+                  role="tab"
+                  aria-selected="false"
+                  data-stage="worker"
+                >
+                  3 · Worker
+                </button>
+              </div>
+
+              <div class="arch-story-controls">
+                <label class="arch-break-switch">
+                  <input id="breakEmailToggle" type="checkbox" />
+                  <span>Break the email</span>
+                </label>
+                <button id="stepRaceBtn" type="button" class="btn btn-secondary btn-sm">
+                  Step
+                </button>
+                <button id="runArchRaceBtn" type="button" class="btn btn-emerald btn-sm">
+                  ▶ Run the race
+                </button>
+              </div>
             </div>
 
-            <div id="archInspector" class="arch-inspector" role="tabpanel">
-              <div class="arch-inspector-head">
-                <h3 id="archTitle">Atomic Hold — PostgreSQL Partial Unique Index</h3>
-                <span id="archTag" class="verify-badge verify-badge-green"
-                  >Zero double-bookings</span
-                >
-              </div>
-              <p id="archSummary" class="muted">
-                Concurrent holds for the same doctor and slot hit PostgreSQL constraint
-                <code>uniq_doc_slot</code> on active rows (<code
-                  >status IN ('held', 'confirmed')</code
-                >). Exactly one transaction commits; all racing callers receive HTTP 409 Conflict.
-              </p>
-              <pre
-                id="archCode"
-                class="arch-code"
-              ><code>CREATE UNIQUE INDEX uniq_doc_slot ON appointments (doctor_id, slot_start) WHERE status IN ('held', 'confirmed');</code></pre>
+            <!-- Tooltip Bar -->
+            <div id="archTooltipBar" class="arch-tooltip-bar" aria-live="polite">
+              Hover any box for a plain-English explanation, or press Run the race to watch 2
+              patients compete for 11:30.
             </div>
+
+            <!-- Interactive 5-Column Story Diagram -->
+            <div id="archStoryBoard" class="arch-story-board" data-phase="idle">
+              <!-- Col 1: Competing Patients + 409 Conflict -->
+              <div class="arch-col arch-col-callers">
+                <div
+                  id="nodePatientA"
+                  class="story-node story-node-hold"
+                  data-node-stage="hold"
+                  data-tooltip="Patient A clicks 11:30 and fires POST /patients/appointments/hold."
+                  tabindex="0"
+                >
+                  <strong>Patient A</strong>
+                  <span>books 11:30</span>
+                  <span class="story-dot" id="dotA" aria-hidden="true"></span>
+                </div>
+
+                <div
+                  id="nodePatientB"
+                  class="story-node story-node-hold"
+                  data-node-stage="hold"
+                  data-tooltip="Patient B clicks the exact same 11:30 slot at the same millisecond."
+                  tabindex="0"
+                >
+                  <strong>Patient B</strong>
+                  <span>books 11:30</span>
+                  <span class="story-dot story-dot-b" id="dotB" aria-hidden="true"></span>
+                </div>
+
+                <div
+                  id="nodeConflict"
+                  class="story-node story-node-conflict"
+                  data-node-stage="hold"
+                  data-tooltip="PostgreSQL throws unique violation 23505; API returns HTTP 409 Conflict to Patient B."
+                  tabindex="0"
+                >
+                  <strong>409 Conflict</strong>
+                  <span>Patient B is rejected</span>
+                </div>
+              </div>
+
+              <div class="arch-connector-col" aria-hidden="true">
+                <span class="flow-line flow-line-hold" id="lineCallersApi"></span>
+                <span class="flow-line flow-line-reject" id="lineApiReject"></span>
+              </div>
+
+              <!-- Col 2: API -->
+              <div class="arch-col arch-col-api">
+                <div
+                  id="nodeApi"
+                  class="story-node story-node-hold"
+                  data-node-stage="hold"
+                  data-tooltip="Express 5 validates JWT + Zod schema and opens a PostgreSQL transaction."
+                  tabindex="0"
+                >
+                  <strong>API</strong>
+                  <span>hold request</span>
+                </div>
+              </div>
+
+              <div class="arch-connector-col" aria-hidden="true">
+                <span class="flow-line flow-line-hold" id="lineApiDb"></span>
+              </div>
+
+              <!-- Col 3: ONE DB TRANSACTION -->
+              <div class="arch-col arch-col-tx">
+                <div
+                  id="nodeTxBox"
+                  class="story-tx-box"
+                  data-node-stage="outbox"
+                  data-tooltip="Both the appointment row and outbox message commit atomically in one database transaction."
+                  tabindex="0"
+                >
+                  <span class="story-tx-label">ONE DB TRANSACTION</span>
+                  <div class="story-tx-inner">
+                    <div
+                      id="nodeAppointments"
+                      class="story-node story-node-hold"
+                      data-node-stage="hold"
+                    >
+                      <strong>appointments</strong>
+                      <span id="apptStatusLabel">status: held</span>
+                    </div>
+                    <div
+                      id="nodeOutbox"
+                      class="story-node story-node-outbox"
+                      data-node-stage="outbox"
+                    >
+                      <strong>outbox</strong>
+                      <span id="outboxStatusLabel">message row</span>
+                    </div>
+                  </div>
+                  <div id="nodeUniqueLock" class="story-lock-pill">
+                    <span id="lockIcon">🔓</span>
+                    <code>uniq_doc_slot</code>
+                  </div>
+                </div>
+              </div>
+
+              <div class="arch-connector-col" aria-hidden="true">
+                <span class="flow-line flow-line-outbox" id="lineDbWorker"></span>
+              </div>
+
+              <!-- Col 4: Worker + Dead Letter -->
+              <div class="arch-col arch-col-worker">
+                <div
+                  id="nodeWorker"
+                  class="story-node story-node-worker"
+                  data-node-stage="worker"
+                  data-tooltip="Worker polls pending outbox rows with FOR UPDATE SKIP LOCKED so workers never double-send."
+                  tabindex="0"
+                >
+                  <strong>Worker</strong>
+                  <span>SKIP LOCKED</span>
+                </div>
+
+                <div class="arch-vertical-arrow" aria-hidden="true">↓</div>
+
+                <div
+                  id="nodeDeadLetter"
+                  class="story-node story-node-dead"
+                  data-node-stage="worker"
+                  data-tooltip="If email fails after 3 retries, the event moves to dead letter for Super Admin inspection."
+                  tabindex="0"
+                >
+                  <strong>Retry → dead letter</strong>
+                  <span id="deadLetterSub">max 3 attempts</span>
+                </div>
+              </div>
+
+              <div class="arch-connector-col" aria-hidden="true">
+                <span class="flow-line flow-line-worker" id="lineWorkerFan"></span>
+              </div>
+
+              <!-- Col 5: Fan-out Destinations -->
+              <div class="arch-col arch-col-outputs">
+                <div
+                  id="nodeEmail"
+                  class="story-node story-node-worker"
+                  data-node-stage="worker"
+                  data-tooltip="Sends confirmation email with .ics attachment."
+                  tabindex="0"
+                >
+                  <strong>Email</strong>
+                  <span id="emailStatusLabel">sent</span>
+                </div>
+
+                <div
+                  id="nodeCalendar"
+                  class="story-node story-node-worker"
+                  data-node-stage="worker"
+                  data-tooltip="Generates RFC 5545 calendar invite for the patient."
+                  tabindex="0"
+                >
+                  <strong>Calendar</strong>
+                  <span id="calendarStatusLabel">synced</span>
+                </div>
+
+                <div
+                  id="nodeTriage"
+                  class="story-node story-node-worker"
+                  data-node-stage="worker"
+                  data-tooltip="Runs Gemini AI or deterministic rules-based symptom triage asynchronously."
+                  tabindex="0"
+                >
+                  <strong>AI triage</strong>
+                  <span id="triageStatusLabel">async</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- High-contrast SQL / Code Snippet -->
+            <pre
+              id="archStoryCode"
+              class="arch-code"
+            ><code>CREATE UNIQUE INDEX uniq_doc_slot ON appointments (doctor_id, slot_start)
+WHERE status IN ('held', 'confirmed');</code></pre>
           </div>
 
-          <div class="stack-md">
-            <div class="section-head">
-              <h2>Challenges &amp; solutions</h2>
-              <p class="muted">
-                Notes on the hardest concurrency, timezone, and reliability problems solved.
-              </p>
-            </div>
-
+          <!-- Challenges & Solutions (Problem first, Solution slides in on scroll) -->
+          <div id="sec-challenges" class="stack-md">
+            <h2>Challenges &amp; solutions</h2>
             <div class="challenges-grid">
-              <article class="challenge-card">
-                <h3>Concurrent double-bookings</h3>
-                <p class="muted">
-                  App-level "check-then-insert" fails under parallel requests.
-                  <strong>Solution:</strong> PostgreSQL partial unique index on
-                  <code>(doctor_id, slot_start) WHERE status IN ('held', 'confirmed')</code>
-                  guarantees at most one active booking per slot.
-                </p>
+              <article class="challenge-card problem-solution-card">
+                <h3>Double-bookings</h3>
+                <div class="ps-problem">
+                  <span class="ps-label ps-label-err">✕ PROBLEM</span>
+                  <p>Check-then-insert fails under parallel requests.</p>
+                </div>
+                <div class="ps-solution reveal-on-scroll">
+                  <span class="ps-label ps-label-ok">✓ SOLUTION</span>
+                  <p>A partial unique index allows one active booking per slot.</p>
+                </div>
               </article>
-              <article class="challenge-card">
+
+              <article class="challenge-card problem-solution-card">
                 <h3>Lost emails &amp; AI timeouts</h3>
-                <p class="muted">
-                  External calls inside HTTP handlers block or fail mid-request.
-                  <strong>Solution:</strong> Persist a Transactional Outbox row inside the booking
-                  transaction and drain it with <code>FOR UPDATE SKIP LOCKED</code>.
-                </p>
+                <div class="ps-problem">
+                  <span class="ps-label ps-label-err">✕ PROBLEM</span>
+                  <p>External calls inside a request can block or fail.</p>
+                </div>
+                <div class="ps-solution reveal-on-scroll">
+                  <span class="ps-label ps-label-ok">✓ SOLUTION</span>
+                  <p>Save an outbox row in the booking transaction.</p>
+                </div>
               </article>
-              <article class="challenge-card">
+
+              <article class="challenge-card problem-solution-card">
                 <h3>Timezone &amp; break drift</h3>
-                <p class="muted">
-                  Server UTC timestamps diverge from clinic wall-clock hours.
-                  <strong>Solution:</strong> Anchor doctor shifts and lunch breaks in
-                  <code>CLINIC_TIMEZONE</code> (e.g. <code>Asia/Kolkata</code>) with DST-safe
-                  conversion.
-                </p>
+                <div class="ps-problem">
+                  <span class="ps-label ps-label-err">✕ PROBLEM</span>
+                  <p>Server UTC differs from clinic wall-clock time.</p>
+                </div>
+                <div class="ps-solution reveal-on-scroll">
+                  <span class="ps-label ps-label-ok">✓ SOLUTION</span>
+                  <p>Anchor shifts and breaks in <code>CLINIC_TIMEZONE</code>.</p>
+                </div>
               </article>
-              <article class="challenge-card">
-                <h3>XSS &amp; elevated admin safety</h3>
-                <p class="muted">
-                  HTML string interpolation risks XSS and persistent admin cookies risk CSRF.
-                  <strong>Solution:</strong> Zero <code>.innerHTML</code> across all frontend
-                  modules, strict Helmet CSP, and memory-only Super Admin JWT.
-                </p>
+
+              <article class="challenge-card problem-solution-card">
+                <h3>XSS &amp; admin safety</h3>
+                <div class="ps-problem">
+                  <span class="ps-label ps-label-err">✕ PROBLEM</span>
+                  <p>HTML strings risk XSS; persistent admin cookies risk CSRF.</p>
+                </div>
+                <div class="ps-solution reveal-on-scroll">
+                  <span class="ps-label ps-label-ok">✓ SOLUTION</span>
+                  <p>No <code>innerHTML</code>, strict CSP, memory-only JWT.</p>
+                </div>
               </article>
             </div>
           </div>
@@ -214,8 +394,12 @@
     <footer class="site-footer landing-footer">
       <div class="container landing-footer-inner">
         <div class="footer-brand-col">
-          <a href="/" class="brand brand-light" data-nav-link>
-            <img src="/favicon.svg" alt="PulseCare logo" width="24" height="24" />
+          <a href="/" class="brand-heartbeat" data-nav-link>
+            <span class="brand-logo-box" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24">
+                <polyline class="heartbeat-path" points="2 12 6 12 9 5 13 19 16 12 22 12" />
+              </svg>
+            </span>
             <span>PulseCare</span>
           </a>
           <p class="footer-note">
@@ -246,5 +430,6 @@
 
     <script type="module" src="/js/navbar.js"></script>
     <script type="module" src="/js/landing.js"></script>
+    <script type="module" src="/js/architecture.js"></script>
   </body>
 </html>
