@@ -2534,6 +2534,57 @@ textarea.input {
   gap: 0.5rem;
 }
 
+/* Doctor Clinical Blue Theme */
+[data-role='doctor'] {
+  --sidebar-bg: #0c1f3f;
+  --sidebar-surface: #132d58;
+  --sidebar-border: #1e427d;
+  --sidebar-text: #eff6ff;
+  --sidebar-muted: #93c5fd;
+  --mint: #60a5fa;
+  --mint-ink: #071936;
+  --primary: #2563eb;
+  --primary-hover: #1d4ed8;
+  --primary-soft: #dbeafe;
+  --primary-ink: #1e40af;
+  --hero-card-bg: #1e3a8a;
+  --hero-card-ink: #eff6ff;
+}
+
+[data-role='doctor'][data-theme='dark'] {
+  --bg: #070e1c;
+  --surface: #0f1b33;
+  --surface-alt: #162646;
+  --border: #243b67;
+  --text: #eff6ff;
+  --text-muted: #93c5fd;
+  --primary: #60a5fa;
+  --primary-hover: #93c5fd;
+  --primary-soft: #172554;
+  --primary-ink: #bfdbfe;
+  --hero-card-bg: #1e3a8a;
+}
+
+[data-role='doctor'] .nav-btn.active {
+  background: #173466;
+  color: #ffffff;
+  box-shadow: inset 3px 0 0 #60a5fa;
+}
+
+[data-role='doctor'] .role-pills {
+  background: #08152b;
+}
+
+[data-role='doctor'] .role-pill.active,
+[data-role='doctor'] .avatar-mint {
+  background: #60a5fa;
+  color: #071936;
+}
+
+[data-role='doctor'] .brand-sidebar img {
+  filter: hue-rotate(45deg) saturate(1.4) brightness(1.05);
+}
+
 /* Admin Dark Slate + Amber Theme */
 [data-role='admin'] {
   --sidebar-bg: #0d1724;
