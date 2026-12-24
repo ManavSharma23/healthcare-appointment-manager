@@ -1,0 +1,72 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: pulsecare
+          POSTGRES_PASSWORD: pulsecare
+          POSTGRES_DB: pulsecare_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U pulsecare -d pulsecare_test"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+
+    env:
+      NODE_ENV: test
+      DATABASE_URL: postgresql://pulsecare:pulsecare@localhost:5432/pulsecare_test?schema=public
+      DATABASE_URL_TEST: postgresql://pulsecare:pulsecare@localhost:5432/pulsecare_test?schema=public
+      JWT_SECRET: ci-jwt-secret-placeholder-minimum-32-chars-long
+      JWT_REFRESH_SECRET: ci-refresh-secret-placeholder-minimum-32-chars
+      SUPERADMIN_ACCESS_KEY: ci-superadmin-key-24-chars-min
+      CRON_SECRET: ci-cron-secret-24-chars-minimum
+      TOKEN_ENC_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+      SEED_PASSWORD: CiTestPassword123
+      CLINIC_TIMEZONE: Asia/Kolkata
+      DEMO_MODE: 'true'
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --legacy-peer-deps
+
+      - name: Generate Prisma client
+        run: npm run db:generate
+
+      - name: Apply database migrations
+        run: npm run db:migrate
+
+      - name: Seed test database
+        run: npm run db:seed
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Run tests
+        run: npm test
+
+      - name: Build production bundle
+        run: npm run build
+
+      - name: Security audit (non-blocking)
+        continue-on-error: true
+        run: npm audit --omit=dev --audit-level=high

@@ -1,0 +1,62 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: pulsecare-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: pulsecare
+      POSTGRES_PASSWORD: pulsecare
+      POSTGRES_DB: pulsecare
+    ports:
+      - '5432:5432'
+    volumes:
+      - pulsecare_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U pulsecare -d pulsecare']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  db-test:
+    image: postgres:16-alpine
+    container_name: pulsecare-db-test
+    profiles: ['test']
+    environment:
+      POSTGRES_USER: pulsecare
+      POSTGRES_PASSWORD: pulsecare
+      POSTGRES_DB: pulsecare_test
+    ports:
+      - '5433:5432'
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U pulsecare -d pulsecare_test']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: pulsecare-app
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      NODE_ENV: development
+      PORT: 4000
+      DATABASE_URL: postgresql://pulsecare:pulsecare@db:5432/pulsecare?schema=public
+      DEMO_MODE: 'true'
+      CLINIC_TIMEZONE: Asia/Kolkata
+      CORS_ORIGINS: http://localhost:4000,http://127.0.0.1:4000
+      JWT_SECRET: dev-jwt-secret-change-me-in-production-32chars
+      JWT_REFRESH_SECRET: dev-refresh-secret-change-me-in-prod-32chars
+      SUPERADMIN_ACCESS_KEY: dev-superadmin-key-change-me
+      CRON_SECRET: dev-cron-secret-change-me
+      TOKEN_ENC_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+    ports:
+      - '4000:4000'
+
+volumes:
+  pulsecare_pgdata:
