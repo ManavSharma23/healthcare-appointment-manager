@@ -1,7 +1,7 @@
 import { apiFetch, downloadAuthenticatedFile, getAuthState, setSuperAdminToken } from '../api.js';
 import { formatLocalDateTime, setButtonLoading, showToast } from '../dom.js';
 
-export async function renderSuperAdminDashboard(container) {
+export async function renderSuperAdminDashboard(container, publicConfig) {
   container.replaceChildren();
 
   if (!getAuthState().hasSuperAdminToken) {
@@ -11,8 +11,32 @@ export async function renderSuperAdminDashboard(container) {
     h2.textContent = 'Unlock Super Admin Session';
     const p = document.createElement('p');
     p.className = 'muted';
-    p.textContent =
-      'Enter the server SUPERADMIN_ACCESS_KEY to receive a short-lived (15 min) signed JWT stored in memory only.';
+    p.textContent = publicConfig?.demoMode
+      ? 'Demo mode is enabled — unlock with one click or enter a server access key.'
+      : 'Enter the server SUPERADMIN_ACCESS_KEY to receive a short-lived (15 min) signed JWT stored in memory only.';
+
+    unlockCard.append(h2, p);
+
+    if (publicConfig?.demoMode) {
+      const demoBtn = document.createElement('button');
+      demoBtn.type = 'button';
+      demoBtn.className = 'btn btn-primary';
+      demoBtn.textContent = '1-Click Demo Unlock';
+      demoBtn.addEventListener('click', async () => {
+        setButtonLoading(demoBtn, true, 'Unlocking...');
+        try {
+          const res = await apiFetch('/superadmin/demo-unlock', { method: 'POST' });
+          setSuperAdminToken(res.superAdminToken);
+          showToast(res.message, 'success');
+          renderSuperAdminDashboard(container, publicConfig);
+        } catch (err) {
+          showToast(err.message, 'error');
+        } finally {
+          setButtonLoading(demoBtn, false);
+        }
+      });
+      unlockCard.appendChild(demoBtn);
+    }
 
     const form = document.createElement('form');
     form.className = 'stack-sm';
@@ -24,8 +48,8 @@ export async function renderSuperAdminDashboard(container) {
     input.autocomplete = 'off';
     const btn = document.createElement('button');
     btn.type = 'submit';
-    btn.className = 'btn btn-primary';
-    btn.textContent = 'Verify & unlock';
+    btn.className = publicConfig?.demoMode ? 'btn btn-secondary' : 'btn btn-primary';
+    btn.textContent = 'Verify with key';
     form.append(input, btn);
 
     form.addEventListener('submit', async (e) => {
@@ -39,7 +63,7 @@ export async function renderSuperAdminDashboard(container) {
         setSuperAdminToken(res.superAdminToken);
         input.value = '';
         showToast(res.message, 'success');
-        renderSuperAdminDashboard(container);
+        renderSuperAdminDashboard(container, publicConfig);
       } catch (err) {
         showToast(err.message, 'error');
       } finally {
@@ -47,7 +71,7 @@ export async function renderSuperAdminDashboard(container) {
       }
     });
 
-    unlockCard.append(h2, p, form);
+    unlockCard.appendChild(form);
     container.appendChild(unlockCard);
     return;
   }
@@ -70,7 +94,7 @@ export async function renderSuperAdminDashboard(container) {
   lockBtn.textContent = 'Lock session';
   lockBtn.addEventListener('click', () => {
     setSuperAdminToken(null);
-    renderSuperAdminDashboard(container);
+    renderSuperAdminDashboard(container, publicConfig);
   });
   topBar.append(statusText, lockBtn);
 
@@ -271,7 +295,7 @@ export async function renderSuperAdminDashboard(container) {
   } catch (err) {
     if (err.status === 401 || err.status === 403) {
       setSuperAdminToken(null);
-      renderSuperAdminDashboard(container);
+      renderSuperAdminDashboard(container, publicConfig);
     } else {
       showToast(err.message, 'error');
     }

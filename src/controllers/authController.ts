@@ -153,6 +153,60 @@ export async function login(req: Request, res: Response) {
   });
 }
 
+/**
+ * Frictionless instant demo session switcher.
+ * Strictly disabled (404) whenever DEMO_MODE is false.
+ */
+export async function demoLogin(req: Request, res: Response) {
+  if (!env.DEMO_MODE) {
+    return res.status(404).json({ error: 'Demo login is disabled in this environment' });
+  }
+
+  const { role } = req.body as { role: 'patient' | 'doctor' | 'admin' };
+  const preferredEmails: Record<string, string> = {
+    patient: 'patient@clinic.com',
+    doctor: 'doctor@clinic.com',
+    admin: 'admin@clinic.com',
+  };
+
+  let user = await prisma.user.findFirst({
+    where: {
+      email: preferredEmails[role],
+      role,
+      deleted_at: null,
+    },
+    include: { doctor_profile: { select: { is_active: true, specialisation: true } } },
+  });
+
+  if (!user) {
+    user = await prisma.user.findFirst({
+      where: { role, deleted_at: null },
+      include: { doctor_profile: { select: { is_active: true, specialisation: true } } },
+      orderBy: { created_at: 'asc' },
+    });
+  }
+
+  if (!user) {
+    return res.status(404).json({
+      error: `No seeded ${role} account found. Run npm run db:seed first.`,
+    });
+  }
+
+  const { accessToken } = await issueSessionTokens(res, user, req.headers['user-agent']);
+
+  return res.json({
+    user: {
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      role: user.role,
+      timezone: user.timezone || env.CLINIC_TIMEZONE,
+      specialisation: user.doctor_profile?.specialisation,
+    },
+    accessToken,
+  });
+}
+
 export async function refresh(req: Request, res: Response) {
   const rawToken = req.cookies?.[REFRESH_COOKIE_NAME] || req.body?.refreshToken;
   if (!rawToken || typeof rawToken !== 'string') {

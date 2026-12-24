@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import {
   verifySuperAdminKey,
+  demoUnlockSuperAdmin,
   purgeExpiredHolds,
   getAuditLogs,
   getSystemOverview,
@@ -29,6 +30,7 @@ router.post(
   validateBody(SuperAdminVerifySchema),
   verifySuperAdminKey
 );
+router.post('/demo-unlock', authenticate, authorizeRoles('admin'), demoUnlockSuperAdmin);
 
 // Step 2: All operational endpoints require admin role + signed superadmin-scoped JWT
 router.use(authenticate, authorizeRoles('admin'), verifySuperAdmin);

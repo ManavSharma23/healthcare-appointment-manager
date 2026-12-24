@@ -351,6 +351,21 @@ textarea.input { min-height: 84px; resize: vertical; }
 .nav-btn.active { background: var(--primary-soft); color: var(--primary-ink); }
 .sidebar-footer { display: flex; flex-direction: column; gap: 0.75rem; border-top: 1px solid var(--border); padding-top: 0.85rem; }
 .user-summary { display: flex; flex-direction: column; }
+.role-switcher { display: flex; flex-direction: column; gap: 0.4rem; }
+.role-pills { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.3rem; }
+.role-pill {
+  min-height: 36px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.role-pill:hover { border-color: var(--primary); }
+.role-pill.active { background: var(--primary); color: #ffffff; border-color: var(--primary); }
+[data-theme="dark"] .role-pill.active { color: #042f2e; }
 
 .app-main { display: flex; flex-direction: column; min-width: 0; }
 .demo-banner {

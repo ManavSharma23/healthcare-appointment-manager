@@ -76,11 +76,20 @@
       </div>
       <nav id="navLinks" class="sidebar-nav" aria-label="Role sections"></nav>
       <div class="sidebar-footer">
+        <div id="demoRoleSwitcher" class="role-switcher hidden" role="group" aria-label="Switch demo role">
+          <span class="meta-line">Instant demo switcher</span>
+          <div class="role-pills">
+            <button type="button" class="role-pill" data-demo-role="patient">Patient</button>
+            <button type="button" class="role-pill" data-demo-role="doctor">Doctor</button>
+            <button type="button" class="role-pill" data-demo-role="admin">Admin</button>
+          </div>
+        </div>
         <div class="user-summary">
           <strong id="currentUserName">User</strong>
           <span id="currentUserMeta" class="meta-line"></span>
         </div>
-        <button id="logoutBtn" type="button" class="btn btn-secondary btn-sm">Sign out</button>
+        <button id="themeToggleAppBtn" type="button" class="btn btn-secondary btn-sm">Dark mode</button>
+        <button id="logoutBtn" type="button" class="btn btn-secondary btn-sm">Sign out / switch</button>
       </div>
     </aside>
 

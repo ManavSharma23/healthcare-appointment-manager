@@ -46,6 +46,35 @@ export async function verifySuperAdminKey(req: AuthenticatedRequest, res: Respon
   });
 }
 
+/**
+ * 1-click Super Admin unlock available strictly in DEMO_MODE for already-authenticated admins.
+ */
+export async function demoUnlockSuperAdmin(req: AuthenticatedRequest, res: Response) {
+  if (!env.DEMO_MODE) {
+    return res.status(404).json({ error: 'Demo unlock is disabled in this environment' });
+  }
+
+  const superAdminToken = generateSuperAdminToken({
+    userId: req.user!.userId,
+    email: req.user!.email,
+  });
+
+  await logAuditEvent(
+    'superadmin',
+    req.user?.email,
+    'SUPERADMIN_DEMO_UNLOCKED',
+    'Elevated Super Admin demo session issued (15 minutes)',
+    { actorId: req.user?.userId, ipAddress: req.ip }
+  );
+
+  return res.json({
+    success: true,
+    superAdminToken,
+    message: 'Demo Super Admin session unlocked for 15 minutes.',
+    expiresInSeconds: 900,
+  });
+}
+
 export async function purgeExpiredHolds(req: AuthenticatedRequest, res: Response) {
   const result = await expireHeldSlots();
   const total = result.cancelled + result.deleted;

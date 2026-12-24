@@ -6,6 +6,7 @@ import { env } from '../config/env';
 import { replaceMedicationReminders } from '../services/reminderService';
 import { markAppointmentNoShow } from '../services/bookingService';
 import { enqueueOutboxEvent } from '../services/outboxService';
+import { runWorkerTick } from '../services/workerService';
 import { getDayBoundsUtc } from '../services/slotService';
 import { AppError } from '../utils/errors';
 import { PrescriptionItem } from '../types';
@@ -187,6 +188,24 @@ export async function submitNotes(req: AuthenticatedRequest, res: Response) {
 
     return saved;
   });
+
+  if (env.DEMO_MODE && !edited_ai_summary) {
+    await runWorkerTick().catch(() => {});
+    const updated = await prisma.visitNote.findUnique({ where: { id: visitNote.id } });
+    if (updated) {
+      return res.json({
+        message: 'Clinical notes and patient-friendly summary saved.',
+        visitNote: {
+          id: updated.id,
+          doctor_notes: updated.doctor_notes,
+          prescription: updated.prescription || [],
+          ai_patient_summary: updated.ai_patient_summary,
+          ai_status: updated.ai_status,
+          ai_source: updated.ai_source,
+        },
+      });
+    }
+  }
 
   return res.json({
     message: edited_ai_summary

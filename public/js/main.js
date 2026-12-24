@@ -24,33 +24,48 @@ function renderAuthScreen() {
 
   const demoHint = document.getElementById('demoAccountsHint');
   demoHint.replaceChildren();
-  if (
-    publicConfig?.demoMode &&
-    Array.isArray(publicConfig.demoAccounts) &&
-    publicConfig.demoAccounts.length
-  ) {
+  if (publicConfig?.demoMode) {
     const p = document.createElement('p');
     p.className = 'muted';
-    p.textContent =
-      'Demo mode enabled — click an email to prefill the sign-in form (use the password set in SEED_PASSWORD):';
+    p.textContent = 'Instant demo access — click any role to jump right in (no password needed):';
     const row = document.createElement('div');
     row.className = 'btn-group';
-    for (const acc of publicConfig.demoAccounts) {
+    [
+      ['patient', 'Patient Demo'],
+      ['doctor', 'Doctor Agenda'],
+      ['admin', 'Admin Console'],
+    ].forEach(([role, label]) => {
       const b = document.createElement('button');
       b.type = 'button';
-      b.className = 'btn btn-secondary btn-sm';
-      b.textContent = `${acc.label} (${acc.email})`;
-      b.addEventListener('click', () => {
-        switchAuthMode('login');
-        document.getElementById('loginEmail').value = acc.email;
-        document.getElementById('loginPassword').focus();
-      });
+      b.className = 'btn btn-primary btn-sm';
+      b.textContent = label;
+      b.addEventListener('click', () => enterDemoRole(role, b));
       row.appendChild(b);
-    }
+    });
     demoHint.append(p, row);
     demoHint.classList.remove('hidden');
   } else {
     demoHint.classList.add('hidden');
+  }
+}
+
+async function enterDemoRole(role, triggerBtn) {
+  if (triggerBtn) setButtonLoading(triggerBtn, true, 'Opening...');
+  try {
+    const data = await apiFetch('/auth/demo-login', {
+      method: 'POST',
+      body: { role },
+    });
+    setSession(data.user, data.accessToken);
+    renderAppShell();
+    showToast(`Switched to ${data.user.role} demo (${data.user.name}).`, 'info', 2500);
+    return true;
+  } catch (err) {
+    showToast(err.message, 'error');
+    renderAuthScreen();
+    return false;
+  } finally {
+    if (triggerBtn) setButtonLoading(triggerBtn, false);
   }
 }
 
@@ -95,7 +110,7 @@ async function activateTab(tabId) {
   else if (tabId === 'doctor') await renderDoctorDashboard(main);
   else if (tabId === 'admin') await renderAdminDashboard(main);
   else if (tabId === 'analytics') await renderAnalyticsDashboard(main);
-  else if (tabId === 'superadmin') await renderSuperAdminDashboard(main);
+  else if (tabId === 'superadmin') await renderSuperAdminDashboard(main, publicConfig);
 }
 
 function renderAppShell() {
@@ -113,6 +128,15 @@ function renderAppShell() {
 
   const demoBanner = document.getElementById('demoBanner');
   demoBanner.classList.toggle('hidden', !publicConfig?.demoMode);
+
+  const roleSwitcher = document.getElementById('demoRoleSwitcher');
+  if (roleSwitcher) {
+    roleSwitcher.classList.toggle('hidden', !publicConfig?.demoMode);
+    roleSwitcher.querySelectorAll('[data-demo-role]').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.demoRole === user.role);
+      btn.setAttribute('aria-pressed', String(btn.dataset.demoRole === user.role));
+    });
+  }
 
   const nav = document.getElementById('navLinks');
   nav.replaceChildren();
@@ -132,6 +156,7 @@ function renderAppShell() {
 
 async function init() {
   initThemeToggle('themeToggleBtn');
+  initThemeToggle('themeToggleAppBtn');
 
   try {
     const res = await fetch('/config/public');
@@ -147,6 +172,14 @@ async function init() {
   document.getElementById('menuToggleBtn').addEventListener('click', () => {
     const sidebar = document.getElementById('sidebar');
     toggleMobileSidebar(!sidebar.classList.contains('open'));
+  });
+
+  document.querySelectorAll('[data-demo-role]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const targetRole = btn.dataset.demoRole;
+      if (getAuthState().user?.role === targetRole) return;
+      enterDemoRole(targetRole, btn);
+    });
   });
 
   document.getElementById('loginForm').addEventListener('submit', async (e) => {
@@ -206,12 +239,28 @@ async function init() {
     renderAuthScreen();
   });
 
+  const params = new URLSearchParams(window.location.search);
+  const requestedRole = params.get('role');
+  const validRole = ['patient', 'doctor', 'admin'].includes(requestedRole) ? requestedRole : null;
+
+  // Instant zero-login entry in DEMO_MODE!
+  if (publicConfig?.demoMode && validRole) {
+    await enterDemoRole(validRole);
+    return;
+  }
+
   const restored = await restoreSession();
   if (restored) {
     renderAppShell();
-  } else {
-    renderAuthScreen();
+    return;
   }
+
+  if (publicConfig?.demoMode) {
+    await enterDemoRole('patient');
+    return;
+  }
+
+  renderAuthScreen();
 }
 
 init();

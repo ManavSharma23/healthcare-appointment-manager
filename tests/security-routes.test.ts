@@ -90,4 +90,12 @@ describe('HTTP security hardening & route protection', () => {
     expect(bodyStr).not.toMatch(/password|secret|JWT/i);
     expect(typeof res.body.demoMode).toBe('boolean');
   });
+
+  it('rejects invalid roles on /auth/demo-login and requires auth on /superadmin/demo-unlock', async () => {
+    const badRole = await request(app).post('/auth/demo-login').send({ role: 'superadmin' });
+    expect(badRole.status).toBe(400);
+
+    const noAuth = await request(app).post('/superadmin/demo-unlock');
+    expect(noAuth.status).toBe(401);
+  });
 });

@@ -45,6 +45,10 @@ export const LoginSchema = z.object({
   password: z.string().min(1, 'Password is required').max(72),
 });
 
+export const DemoLoginSchema = z.object({
+  role: z.enum(['patient', 'doctor', 'admin']),
+});
+
 export const RefreshTokenSchema = z
   .object({
     refreshToken: z.string().min(1).optional(),

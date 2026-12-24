@@ -12,6 +12,7 @@ import {
   toDbDate,
 } from '../services/slotService';
 import { enqueueOutboxEvent } from '../services/outboxService';
+import { runWorkerTick } from '../services/workerService';
 import { generateAppointmentIcs } from '../utils/googleCalendar';
 import { formatDoctorDisplayName } from '../utils/crypto';
 import { AppError } from '../utils/errors';
@@ -173,6 +174,10 @@ export async function confirm(req: AuthenticatedRequest, res: Response) {
   const appointmentId = String(req.params.id);
 
   const appointment = await confirmAppointment(appointmentId, patientId);
+  if (env.DEMO_MODE) {
+    // Process outbox immediately in single-process demo mode so summaries/emails appear right away
+    void runWorkerTick().catch(() => {});
+  }
   return res.json({ message: 'Appointment confirmed successfully', appointment });
 }
 
@@ -220,6 +225,23 @@ export async function submitSymptoms(req: AuthenticatedRequest, res: Response) {
     await enqueueOutboxEvent(tx, 'ai.pre_visit_summary', { appointmentId });
     return saved;
   });
+
+  if (env.DEMO_MODE) {
+    await runWorkerTick().catch(() => {});
+    const updated = await prisma.symptomForm.findUnique({ where: { id: symptomForm.id } });
+    if (updated) {
+      return res.status(200).json({
+        message: 'Symptoms saved and triage summary generated.',
+        symptomForm: {
+          id: updated.id,
+          symptoms_text: updated.symptoms_text,
+          ai_summary: updated.ai_summary,
+          ai_status: updated.ai_status,
+          ai_source: updated.ai_source,
+        },
+      });
+    }
+  }
 
   return res.status(202).json({
     message: 'Symptoms saved. Pre-visit summary is being generated.',
