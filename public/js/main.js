@@ -380,6 +380,7 @@ function renderAppShell(initialTab) {
     btn.type = 'button';
     btn.className = 'nav-btn';
     btn.dataset.tab = t.id;
+    btn.title = t.label;
 
     const left = document.createElement('span');
     left.className = 'nav-btn-left';

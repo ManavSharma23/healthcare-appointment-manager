@@ -2932,12 +2932,15 @@ textarea.input {
 }
 
 .app-shell.sidebar-collapsed .brand-sidebar span,
-.app-shell.sidebar-collapsed .nav-btn span:not(.nav-badge),
+.app-shell.sidebar-collapsed .nav-btn-left > span,
+.app-shell.sidebar-collapsed .nav-btn .nav-badge,
 .app-shell.sidebar-collapsed .sidebar-extras,
 .app-shell.sidebar-collapsed .role-switcher,
 .app-shell.sidebar-collapsed .user-summary,
 .app-shell.sidebar-collapsed .sidebar-utility-grid,
-.app-shell.sidebar-collapsed .sidebar-signout-btn {
+.app-shell.sidebar-collapsed .sidebar-signout-btn,
+.app-shell.sidebar-collapsed #shortcutsBtn,
+.app-shell.sidebar-collapsed #notifBellBtn {
   display: none;
 }
 
@@ -2946,9 +2949,30 @@ textarea.input {
   padding: 1rem 0.5rem;
 }
 
+.app-shell.sidebar-collapsed .sidebar-brand {
+  flex-direction: column;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.app-shell.sidebar-collapsed .sidebar-brand .btn-group {
+  justify-content: center;
+}
+
 .app-shell.sidebar-collapsed .nav-btn {
   justify-content: center;
-  padding: 0.6rem;
+  padding: 0.65rem;
+  width: 44px;
+  height: 44px;
+  margin: 0 auto;
+}
+
+.app-shell.sidebar-collapsed .nav-btn-left {
+  justify-content: center;
+}
+
+.app-shell.sidebar-collapsed .sidebar-user-row {
+  justify-content: center;
 }
 
 .page-enter {
