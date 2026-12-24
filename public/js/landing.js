@@ -574,3 +574,26 @@ initDoubleBookingRace();
 initArchitectureDiagram();
 initScreenshotTabs();
 initCopyButtons();
+
+// Slick page-to-page transition for top nav links
+function initNavTransitions() {
+  document.querySelectorAll('a[data-nav-link]').forEach((link) => {
+    link.addEventListener('click', (e) => {
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      const href = link.getAttribute('href');
+      if (!href || href.startsWith('#')) return;
+      if (window.location.pathname === href) {
+        e.preventDefault();
+        return;
+      }
+      if (prefersReducedMotion()) return;
+      e.preventDefault();
+      document.body.classList.add('page-transition-exit');
+      window.setTimeout(() => {
+        window.location.href = href;
+      }, 145);
+    });
+  });
+}
+
+initNavTransitions();

@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Architecture — PulseCare</title>
+    <meta
+      name="description"
+      content="PulseCare architecture: clickable hold, transactional outbox, and notification worker diagram plus engineering challenge notes."
+    />
+    <meta name="theme-color" content="#072925" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body class="landing-body">
+    <a href="#mainContent" class="skip-link">Skip to main content</a>
+
+    <header class="site-header landing-header">
+      <div class="container header-inner">
+        <a href="/" class="brand brand-light" data-nav-link>
+          <img src="/favicon.svg" alt="PulseCare logo" width="28" height="28" />
+          <span>PulseCare</span>
+        </a>
+
+        <nav aria-label="Primary navigation" class="header-nav desktop-nav">
+          <a href="/features" data-nav-link>Features</a>
+          <a href="/lab" data-nav-link>Live Lab</a>
+          <a href="/architecture" class="nav-link-active" aria-current="page" data-nav-link
+            >Architecture</a
+          >
+          <a href="/security" data-nav-link>Security</a>
+          <a href="/design" data-nav-link>Design</a>
+          <a href="/docs">API Docs</a>
+          <button id="themeToggleBtn" type="button" class="btn btn-ghost-light btn-sm">
+            Dark mode
+          </button>
+          <a href="/app?role=patient" class="btn btn-emerald btn-sm">Open app</a>
+        </nav>
+
+        <button
+          id="mobileMenuBtn"
+          type="button"
+          class="mobile-menu-btn"
+          aria-label="Toggle navigation menu"
+          aria-expanded="false"
+          aria-controls="mobileNavDrawer"
+        >
+          <span></span><span></span><span></span>
+        </button>
+      </div>
+
+      <nav id="mobileNavDrawer" class="mobile-nav-drawer hidden" aria-label="Mobile navigation">
+        <a href="/features" data-nav-link>Features</a>
+        <a href="/lab" data-nav-link>Live Lab</a>
+        <a href="/architecture" aria-current="page" data-nav-link>Architecture</a>
+        <a href="/security" data-nav-link>Security</a>
+        <a href="/design" data-nav-link>Design</a>
+        <a href="/docs">API Docs</a>
+        <div class="mobile-nav-actions">
+          <button id="mobileThemeToggleBtn" type="button" class="btn btn-ghost-light btn-sm">
+            Dark mode
+          </button>
+          <a href="/app?role=patient" class="btn btn-emerald btn-sm">Open app</a>
+        </div>
+      </nav>
+    </header>
+
+    <section class="features-hero">
+      <div class="container features-hero-inner">
+        <h1>System Architecture</h1>
+        <p class="features-hero-sub">
+          Click any pipeline stage to inspect the PostgreSQL constraint, transactional outbox, and
+          retry worker.
+        </p>
+      </div>
+    </section>
+
+    <main id="mainContent" class="page-transition-enter">
+      <section class="landing-section">
+        <div class="container stack-lg">
+          <div class="arch-diagram-wrap">
+            <div class="arch-nodes" role="tablist" aria-label="Architecture pipeline stages">
+              <button
+                type="button"
+                class="arch-node active"
+                role="tab"
+                aria-selected="true"
+                data-arch-node="hold"
+              >
+                <span class="arch-node-step">01</span>
+                <strong>Atomic Hold</strong>
+                <span class="muted">Partial unique index</span>
+              </button>
+              <span class="arch-arrow" aria-hidden="true">→</span>
+              <button
+                type="button"
+                class="arch-node"
+                role="tab"
+                aria-selected="false"
+                data-arch-node="outbox"
+              >
+                <span class="arch-node-step">02</span>
+                <strong>Transactional Outbox</strong>
+                <span class="muted">Same DB transaction</span>
+              </button>
+              <span class="arch-arrow" aria-hidden="true">→</span>
+              <button
+                type="button"
+                class="arch-node"
+                role="tab"
+                aria-selected="false"
+                data-arch-node="notify"
+              >
+                <span class="arch-node-step">03</span>
+                <strong>Notification Worker</strong>
+                <span class="muted">SKIP LOCKED + retries</span>
+              </button>
+            </div>
+
+            <div id="archInspector" class="arch-inspector" role="tabpanel">
+              <div class="arch-inspector-head">
+                <h3 id="archTitle">Atomic Hold — PostgreSQL Partial Unique Index</h3>
+                <span id="archTag" class="verify-badge verify-badge-green"
+                  >Zero double-bookings</span
+                >
+              </div>
+              <p id="archSummary" class="muted">
+                Concurrent holds for the same doctor and slot hit PostgreSQL constraint
+                <code>uniq_doc_slot</code> on active rows (<code
+                  >status IN ('held', 'confirmed')</code
+                >). Exactly one transaction commits; all racing callers receive HTTP 409 Conflict.
+              </p>
+              <pre
+                id="archCode"
+                class="arch-code"
+              ><code>CREATE UNIQUE INDEX uniq_doc_slot ON appointments (doctor_id, slot_start) WHERE status IN ('held', 'confirmed');</code></pre>
+            </div>
+          </div>
+
+          <div class="stack-md">
+            <div class="section-head">
+              <h2>Challenges &amp; solutions</h2>
+              <p class="muted">
+                Notes on the hardest concurrency, timezone, and reliability problems solved.
+              </p>
+            </div>
+
+            <div class="challenges-grid">
+              <article class="challenge-card">
+                <h3>Concurrent double-bookings</h3>
+                <p class="muted">
+                  App-level "check-then-insert" fails under parallel requests.
+                  <strong>Solution:</strong> PostgreSQL partial unique index on
+                  <code>(doctor_id, slot_start) WHERE status IN ('held', 'confirmed')</code>
+                  guarantees at most one active booking per slot.
+                </p>
+              </article>
+              <article class="challenge-card">
+                <h3>Lost emails &amp; AI timeouts</h3>
+                <p class="muted">
+                  External calls inside HTTP handlers block or fail mid-request.
+                  <strong>Solution:</strong> Persist a Transactional Outbox row inside the booking
+                  transaction and drain it with <code>FOR UPDATE SKIP LOCKED</code>.
+                </p>
+              </article>
+              <article class="challenge-card">
+                <h3>Timezone &amp; break drift</h3>
+                <p class="muted">
+                  Server UTC timestamps diverge from clinic wall-clock hours.
+                  <strong>Solution:</strong> Anchor doctor shifts and lunch breaks in
+                  <code>CLINIC_TIMEZONE</code> (e.g. <code>Asia/Kolkata</code>) with DST-safe
+                  conversion.
+                </p>
+              </article>
+              <article class="challenge-card">
+                <h3>XSS &amp; elevated admin safety</h3>
+                <p class="muted">
+                  HTML string interpolation risks XSS and persistent admin cookies risk CSRF.
+                  <strong>Solution:</strong> Zero <code>.innerHTML</code> across all frontend
+                  modules, strict Helmet CSP, and memory-only Super Admin JWT.
+                </p>
+              </article>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer landing-footer">
+      <div class="container landing-footer-inner">
+        <div class="footer-brand-col">
+          <a href="/" class="brand brand-light" data-nav-link>
+            <img src="/favicon.svg" alt="PulseCare logo" width="24" height="24" />
+            <span>PulseCare</span>
+          </a>
+          <p class="footer-note">
+            MIT-licensed portfolio project · Built with Express 5, TypeScript, PostgreSQL &amp;
+            Prisma.
+          </p>
+        </div>
+        <div class="footer-links-row">
+          <a
+            href="https://github.com/ManavSharma23/healthcare-appointment-manager"
+            target="_blank"
+            rel="noopener noreferrer"
+            >GitHub</a
+          >
+          <a href="/docs">API Docs</a>
+          <a href="https://github.com/ManavSharma23" target="_blank" rel="noopener noreferrer"
+            >Profile</a
+          >
+          <a
+            href="https://github.com/ManavSharma23/healthcare-appointment-manager/issues"
+            target="_blank"
+            rel="noopener noreferrer"
+            >Contact</a
+          >
+        </div>
+      </div>
+    </footer>
+
+    <script type="module" src="/js/landing.js"></script>
+  </body>
+</html>

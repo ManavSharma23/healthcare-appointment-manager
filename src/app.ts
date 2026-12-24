@@ -152,6 +152,18 @@ app.get('/features', (_req: Request, res: Response) => {
   return res.sendFile(path.join(publicDir, 'features.html'));
 });
 
+app.get('/lab', (_req: Request, res: Response) => {
+  return res.sendFile(path.join(publicDir, 'lab.html'));
+});
+
+app.get('/architecture', (_req: Request, res: Response) => {
+  return res.sendFile(path.join(publicDir, 'architecture.html'));
+});
+
+app.get('/security', (_req: Request, res: Response) => {
+  return res.sendFile(path.join(publicDir, 'security.html'));
+});
+
 // Global error handler — never leaks stack traces or raw internals in production
 app.use((err: unknown, req: RequestWithId, res: Response, _next: NextFunction) => {
   const requestId = req.requestId;

@@ -1,0 +1,333 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Live Lab — PulseCare</title>
+    <meta
+      name="description"
+      content="Interactive PulseCare Live Lab: end-to-end booking replay, live double-booking concurrency race, workspace screenshots, and demo logins."
+    />
+    <meta name="theme-color" content="#072925" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body class="landing-body">
+    <a href="#mainContent" class="skip-link">Skip to main content</a>
+
+    <header class="site-header landing-header">
+      <div class="container header-inner">
+        <a href="/" class="brand brand-light" data-nav-link>
+          <img src="/favicon.svg" alt="PulseCare logo" width="28" height="28" />
+          <span>PulseCare</span>
+        </a>
+
+        <nav aria-label="Primary navigation" class="header-nav desktop-nav">
+          <a href="/features" data-nav-link>Features</a>
+          <a href="/lab" class="nav-link-active" aria-current="page" data-nav-link>Live Lab</a>
+          <a href="/architecture" data-nav-link>Architecture</a>
+          <a href="/security" data-nav-link>Security</a>
+          <a href="/design" data-nav-link>Design</a>
+          <a href="/docs">API Docs</a>
+          <button id="themeToggleBtn" type="button" class="btn btn-ghost-light btn-sm">
+            Dark mode
+          </button>
+          <a href="/app?role=patient" data-launch-role="patient" class="btn btn-emerald btn-sm"
+            >Open app</a
+          >
+        </nav>
+
+        <button
+          id="mobileMenuBtn"
+          type="button"
+          class="mobile-menu-btn"
+          aria-label="Toggle navigation menu"
+          aria-expanded="false"
+          aria-controls="mobileNavDrawer"
+        >
+          <span></span><span></span><span></span>
+        </button>
+      </div>
+
+      <nav id="mobileNavDrawer" class="mobile-nav-drawer hidden" aria-label="Mobile navigation">
+        <a href="/features" data-nav-link>Features</a>
+        <a href="/lab" aria-current="page" data-nav-link>Live Lab</a>
+        <a href="/architecture" data-nav-link>Architecture</a>
+        <a href="/security" data-nav-link>Security</a>
+        <a href="/design" data-nav-link>Design</a>
+        <a href="/docs">API Docs</a>
+        <div class="mobile-nav-actions">
+          <button id="mobileThemeToggleBtn" type="button" class="btn btn-ghost-light btn-sm">
+            Dark mode
+          </button>
+          <a href="/app?role=patient" data-launch-role="patient" class="btn btn-emerald btn-sm"
+            >Open app</a
+          >
+        </div>
+      </nav>
+    </header>
+
+    <section class="features-hero">
+      <div class="container features-hero-inner">
+        <h1>Live Engineering Lab</h1>
+        <p class="features-hero-sub">
+          Test double-booking prevention in real time, step through the booking lifecycle, and
+          preview every role workspace.
+        </p>
+      </div>
+    </section>
+
+    <main id="mainContent" class="page-transition-enter">
+      <section class="landing-section">
+        <div class="container stack-lg">
+          <div class="lab-two-col">
+            <!-- Looping Booking Animation with Pause Button -->
+            <article class="lab-card">
+              <div class="lab-card-header">
+                <div>
+                  <span class="lab-eyebrow">Booking replay</span>
+                  <h3>End-to-end booking flow</h3>
+                </div>
+                <button
+                  id="loopPlayPauseBtn"
+                  type="button"
+                  class="btn btn-secondary btn-sm"
+                  aria-pressed="false"
+                >
+                  Pause
+                </button>
+              </div>
+
+              <div id="bookingLoopStage" class="booking-loop-stage">
+                <div class="loop-progress-track">
+                  <div id="loopProgressBar" class="loop-progress-bar"></div>
+                </div>
+                <div id="loopStepBadge" class="loop-step-badge">
+                  Step 1 of 4 · Select doctor &amp; slot
+                </div>
+                <div id="loopStepTitle" class="loop-step-title">
+                  Dr. Sarah Jenkins · Cardiology · 10:00 IST
+                </div>
+                <p id="loopStepDesc" class="muted">
+                  Patient selects an open slot. Clinic timezone and lunch breaks are already
+                  filtered.
+                </p>
+                <div class="loop-steps-dots" aria-hidden="true">
+                  <span class="loop-dot active" data-loop-idx="0">1. Slot</span>
+                  <span class="loop-dot" data-loop-idx="1">2. Hold</span>
+                  <span class="loop-dot" data-loop-idx="2">3. Triage</span>
+                  <span class="loop-dot" data-loop-idx="3">4. Confirmed</span>
+                </div>
+              </div>
+            </article>
+
+            <!-- Live Double-Booking Test -->
+            <article class="lab-card">
+              <div class="lab-card-header">
+                <div>
+                  <span class="lab-eyebrow">Concurrency test</span>
+                  <h3>Live double-booking race</h3>
+                </div>
+                <button id="runRaceBtn" type="button" class="btn btn-emerald btn-sm">
+                  Run race test
+                </button>
+              </div>
+
+              <p class="muted">
+                Two patients click <strong>11:30</strong> with <strong>Dr. Arjun Mehta</strong> at
+                the exact same millisecond. PostgreSQL enforces <code>uniq_doc_slot</code> so only
+                one wins.
+              </p>
+
+              <div class="race-lanes">
+                <div id="raceLaneA" class="race-lane">
+                  <div class="race-lane-top">
+                    <strong>Patient A · Jane Doe</strong>
+                    <span id="raceBadgeA" class="race-status race-idle">Ready</span>
+                  </div>
+                  <div id="raceDetailA" class="race-detail">POST /patients/appointments/hold</div>
+                </div>
+                <div id="raceLaneB" class="race-lane">
+                  <div class="race-lane-top">
+                    <strong>Patient B · Alex Rivera</strong>
+                    <span id="raceBadgeB" class="race-status race-idle">Ready</span>
+                  </div>
+                  <div id="raceDetailB" class="race-detail">POST /patients/appointments/hold</div>
+                </div>
+              </div>
+            </article>
+          </div>
+
+          <!-- Real Screenshot Tabs -->
+          <div class="stack-md">
+            <div class="list-card-top screenshot-tabs-head">
+              <div>
+                <h2>Real workspace screenshots</h2>
+                <p class="muted">
+                  Captured directly from the running Express + PostgreSQL application.
+                </p>
+              </div>
+              <div class="screenshot-tabs" role="tablist" aria-label="Workspace screenshots">
+                <button
+                  type="button"
+                  class="shot-tab active"
+                  role="tab"
+                  aria-selected="true"
+                  data-shot-role="patient"
+                >
+                  Patient
+                </button>
+                <button
+                  type="button"
+                  class="shot-tab"
+                  role="tab"
+                  aria-selected="false"
+                  data-shot-role="doctor"
+                >
+                  Doctor
+                </button>
+                <button
+                  type="button"
+                  class="shot-tab"
+                  role="tab"
+                  aria-selected="false"
+                  data-shot-role="admin"
+                >
+                  Admin
+                </button>
+              </div>
+            </div>
+
+            <div class="screenshot-showcase">
+              <div class="browser-frame browser-frame-showcase">
+                <div class="browser-frame-bar">
+                  <div class="browser-dots" aria-hidden="true">
+                    <span class="dot-red"></span><span class="dot-amber"></span
+                    ><span class="dot-green"></span>
+                  </div>
+                  <div id="shotUrlPill" class="browser-url-pill">
+                    pulsecare.demo/app?role=patient
+                  </div>
+                </div>
+                <div class="browser-frame-viewport">
+                  <img
+                    id="shotShowcaseImg"
+                    src="/assets/screenshots/patient.png"
+                    alt="PulseCare Patient workspace screenshot"
+                    loading="lazy"
+                  />
+                </div>
+              </div>
+              <div class="shot-caption-bar">
+                <span id="shotCaptionText" class="muted">
+                  Patient workspace: doctor filters, next-available slot shortcuts, active hold
+                  timer, medication tracker, and past visit summaries.
+                </span>
+                <a id="shotLaunchLink" href="/app?role=patient" class="btn btn-emerald btn-sm"
+                  >Launch Patient →</a
+                >
+              </div>
+            </div>
+          </div>
+
+          <!-- Demo Logins -->
+          <div class="stack-md">
+            <div class="section-head">
+              <h2>Demo logins (one-click copy)</h2>
+              <p class="muted">
+                Use the instant demo switcher inside the app, or copy any credential below.
+              </p>
+            </div>
+            <div class="demo-creds-grid">
+              <article class="cred-card">
+                <div class="cred-top">
+                  <span class="cred-role cred-role-patient">Patient</span>
+                  <button
+                    type="button"
+                    class="btn btn-secondary btn-sm copy-cred-btn"
+                    data-copy-text="patient@clinic.com"
+                  >
+                    Copy email
+                  </button>
+                </div>
+                <strong>Jane Doe</strong>
+                <code class="cred-email">patient@clinic.com</code>
+                <p class="muted">Book slots, view prescriptions, download .ics calendar invites.</p>
+              </article>
+              <article class="cred-card">
+                <div class="cred-top">
+                  <span class="cred-role cred-role-doctor">Doctor</span>
+                  <button
+                    type="button"
+                    class="btn btn-secondary btn-sm copy-cred-btn"
+                    data-copy-text="doctor@clinic.com"
+                  >
+                    Copy email
+                  </button>
+                </div>
+                <strong>Dr. Sarah Jenkins</strong>
+                <code class="cred-email">doctor@clinic.com</code>
+                <p class="muted">
+                  Daily/weekly agenda, intake triage, auto-saved clinical notes &amp; Rx.
+                </p>
+              </article>
+              <article class="cred-card">
+                <div class="cred-top">
+                  <span class="cred-role cred-role-admin">Admin &amp; Super Admin</span>
+                  <button
+                    type="button"
+                    class="btn btn-secondary btn-sm copy-cred-btn"
+                    data-copy-text="admin@clinic.com"
+                  >
+                    Copy email
+                  </button>
+                </div>
+                <strong>System Admin</strong>
+                <code class="cred-email">admin@clinic.com</code>
+                <p class="muted">
+                  Roster, leave cascade, outbox inspector, GDPR anonymize &amp; kill-switches.
+                </p>
+              </article>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer landing-footer">
+      <div class="container landing-footer-inner">
+        <div class="footer-brand-col">
+          <a href="/" class="brand brand-light" data-nav-link>
+            <img src="/favicon.svg" alt="PulseCare logo" width="24" height="24" />
+            <span>PulseCare</span>
+          </a>
+          <p class="footer-note">
+            MIT-licensed portfolio project · Built with Express 5, TypeScript, PostgreSQL &amp;
+            Prisma.
+          </p>
+        </div>
+        <div class="footer-links-row">
+          <a
+            href="https://github.com/ManavSharma23/healthcare-appointment-manager"
+            target="_blank"
+            rel="noopener noreferrer"
+            >GitHub</a
+          >
+          <a href="/docs">API Docs</a>
+          <a href="https://github.com/ManavSharma23" target="_blank" rel="noopener noreferrer"
+            >Profile</a
+          >
+          <a
+            href="https://github.com/ManavSharma23/healthcare-appointment-manager/issues"
+            target="_blank"
+            rel="noopener noreferrer"
+            >Contact</a
+          >
+        </div>
+      </div>
+    </footer>
+
+    <script type="module" src="/js/landing.js"></script>
+  </body>
+</html>

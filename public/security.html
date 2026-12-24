@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Security — PulseCare</title>
+    <meta
+      name="description"
+      content="PulseCare security posture: RBAC, memory-only access tokens, refresh token rotation, rate limits, Helmet CSP, and GDPR controls."
+    />
+    <meta name="theme-color" content="#072925" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body class="landing-body">
+    <a href="#mainContent" class="skip-link">Skip to main content</a>
+
+    <header class="site-header landing-header">
+      <div class="container header-inner">
+        <a href="/" class="brand brand-light" data-nav-link>
+          <img src="/favicon.svg" alt="PulseCare logo" width="28" height="28" />
+          <span>PulseCare</span>
+        </a>
+
+        <nav aria-label="Primary navigation" class="header-nav desktop-nav">
+          <a href="/features" data-nav-link>Features</a>
+          <a href="/lab" data-nav-link>Live Lab</a>
+          <a href="/architecture" data-nav-link>Architecture</a>
+          <a href="/security" class="nav-link-active" aria-current="page" data-nav-link>Security</a>
+          <a href="/design" data-nav-link>Design</a>
+          <a href="/docs">API Docs</a>
+          <button id="themeToggleBtn" type="button" class="btn btn-ghost-light btn-sm">
+            Dark mode
+          </button>
+          <a href="/app?role=patient" class="btn btn-emerald btn-sm">Open app</a>
+        </nav>
+
+        <button
+          id="mobileMenuBtn"
+          type="button"
+          class="mobile-menu-btn"
+          aria-label="Toggle navigation menu"
+          aria-expanded="false"
+          aria-controls="mobileNavDrawer"
+        >
+          <span></span><span></span><span></span>
+        </button>
+      </div>
+
+      <nav id="mobileNavDrawer" class="mobile-nav-drawer hidden" aria-label="Mobile navigation">
+        <a href="/features" data-nav-link>Features</a>
+        <a href="/lab" data-nav-link>Live Lab</a>
+        <a href="/architecture" data-nav-link>Architecture</a>
+        <a href="/security" aria-current="page" data-nav-link>Security</a>
+        <a href="/design" data-nav-link>Design</a>
+        <a href="/docs">API Docs</a>
+        <div class="mobile-nav-actions">
+          <button id="mobileThemeToggleBtn" type="button" class="btn btn-ghost-light btn-sm">
+            Dark mode
+          </button>
+          <a href="/app?role=patient" class="btn btn-emerald btn-sm">Open app</a>
+        </div>
+      </nav>
+    </header>
+
+    <section class="features-hero">
+      <div class="container features-hero-inner">
+        <h1>Security Posture</h1>
+        <p class="features-hero-sub">
+          Defence in depth across role-based access control, session rotation, rate limits, and
+          zero-innerHTML rendering.
+        </p>
+      </div>
+    </section>
+
+    <main id="mainContent" class="page-transition-enter">
+      <section class="landing-section">
+        <div class="container stack-lg">
+          <div class="security-grid">
+            <article class="security-card">
+              <h3>Role-Based Access</h3>
+              <p class="muted">
+                Public registration is locked to <code>patient</code> (verified by integration
+                tests). Doctor and Admin routes enforce JWT role guards, while Super Admin actions
+                require an elevated 15-minute key-verified session.
+              </p>
+            </article>
+            <article class="security-card">
+              <h3>Session Hardening</h3>
+              <p class="muted">
+                Access tokens live strictly in memory (never <code>localStorage</code>). Refresh
+                tokens rotate in <code>httpOnly</code> cookies with reuse detection and an emergency
+                Super Admin revoke-all kill-switch.
+              </p>
+            </article>
+            <article class="security-card">
+              <h3>Rate Limits &amp; CSP</h3>
+              <p class="muted">
+                Tiered <code>express-rate-limit</code> protects auth, booking holds, and admin
+                mutations. Helmet enforces strict <code>script-src 'self'</code> CSP, CORS origin
+                allowlisting, and Zod schema validation.
+              </p>
+            </article>
+          </div>
+
+          <div class="card stack-sm">
+            <h2>Super Admin Governance &amp; GDPR Controls</h2>
+            <p class="muted">
+              Elevated Super Admin sessions unlock platform-wide controls that regular clinic Admins
+              cannot access:
+            </p>
+            <div class="mini-tags">
+              <span>1-Click Maintenance Mode</span>
+              <span>Live Appointment Force-Cancel</span>
+              <span>Outbox Dead-Letter Requeue</span>
+              <span>GDPR PII Anonymization</span>
+              <span>Revoke All Sessions Kill-Switch</span>
+              <span>Config Diff &amp; Rollback</span>
+              <span>Compliance JSON Bundle</span>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer landing-footer">
+      <div class="container landing-footer-inner">
+        <div class="footer-brand-col">
+          <a href="/" class="brand brand-light" data-nav-link>
+            <img src="/favicon.svg" alt="PulseCare logo" width="24" height="24" />
+            <span>PulseCare</span>
+          </a>
+          <p class="footer-note">
+            MIT-licensed portfolio project · Built with Express 5, TypeScript, PostgreSQL &amp;
+            Prisma.
+          </p>
+        </div>
+        <div class="footer-links-row">
+          <a
+            href="https://github.com/ManavSharma23/healthcare-appointment-manager"
+            target="_blank"
+            rel="noopener noreferrer"
+            >GitHub</a
+          >
+          <a href="/docs">API Docs</a>
+          <a href="https://github.com/ManavSharma23" target="_blank" rel="noopener noreferrer"
+            >Profile</a
+          >
+          <a
+            href="https://github.com/ManavSharma23/healthcare-appointment-manager/issues"
+            target="_blank"
+            rel="noopener noreferrer"
+            >Contact</a
+          >
+        </div>
+      </div>
+    </footer>
+
+    <script type="module" src="/js/landing.js"></script>
+  </body>
+</html>

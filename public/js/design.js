@@ -106,3 +106,18 @@ if (modalBtn) {
     });
   });
 }
+
+// Slick page-to-page transition for top nav links
+document.querySelectorAll('a[data-nav-link]').forEach((link) => {
+  link.addEventListener('click', (e) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    const href = link.getAttribute('href');
+    if (!href || href.startsWith('#') || window.location.pathname === href) return;
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    e.preventDefault();
+    document.body.classList.add('page-transition-exit');
+    window.setTimeout(() => {
+      window.location.href = href;
+    }, 145);
+  });
+});
