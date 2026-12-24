@@ -1,4 +1,4 @@
-import { decodeText, showModal, showToast } from './dom.js';
+import { decodeText, showConfirmDialog, showToast } from './dom.js';
 
 const prefersReducedMotion = () =>
   window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -237,23 +237,23 @@ if (controlRoom && controlLock) {
 }
 
 document.querySelectorAll('.sec-control-tile').forEach((tile) => {
-  tile.addEventListener('click', () => {
+  tile.addEventListener('click', async () => {
     if (tile.classList.contains('sec-risky')) {
       tile.classList.remove('is-risk-shake');
       void tile.getBoundingClientRect();
       tile.classList.add('is-risk-shake');
       const title = tile.dataset.riskTitle || 'Confirm action';
       const msg = tile.dataset.riskMsg || 'Are you sure?';
-      showModal({
+      const ok = await showConfirmDialog({
         title: `Super Admin safeguard: ${title}`,
-        body: `${msg} Inside the live app, this requires an elevated 15-minute Super Admin JWT and writes an immutable AuditLog entry.`,
+        message: `${msg} Inside the live app, this requires an elevated 15-minute Super Admin JWT and writes an immutable AuditLog entry.`,
         confirmLabel: 'Understood',
-        cancelLabel: 'Close',
-        onConfirm: () => {
-          if (controlFeedback) controlFeedback.textContent = `Safeguard verified for: ${title}`;
-          showToast(`${title} safeguard previewed`, 'info', 2000);
-        },
+        danger: true,
       });
+      if (ok) {
+        if (controlFeedback) controlFeedback.textContent = `Safeguard verified for: ${title}`;
+        showToast(`${title} safeguard previewed`, 'info', 2000);
+      }
     } else if (controlFeedback) {
       controlFeedback.textContent = tile.dataset.safeMsg || '';
     }

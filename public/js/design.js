@@ -1,4 +1,4 @@
-import { showModal, showToast } from './dom.js';
+import { showConfirmDialog, showToast } from './dom.js';
 import { createIcon } from './icons.js';
 
 // Theme switch and mobile drawer are managed by /js/navbar.js
@@ -66,14 +66,14 @@ document.querySelectorAll('.design-demo-tab').forEach((tab) => {
 // Preview modal specimen
 const modalBtn = document.getElementById('openDesignModalBtn');
 if (modalBtn) {
-  modalBtn.addEventListener('click', () => {
-    showModal({
+  modalBtn.addEventListener('click', async () => {
+    const ok = await showConfirmDialog({
       title: 'Confirm appointment hold',
-      body: 'This accessible dialog traps focus, supports Escape to close, and uses explicit confirmation for destructive actions.',
+      message:
+        'This accessible dialog traps focus, supports Escape to close, and uses explicit confirmation for destructive actions.',
       confirmLabel: 'Confirm',
-      cancelLabel: 'Close',
-      onConfirm: () => showToast('Modal confirmed', 'success', 2000),
     });
+    if (ok) showToast('Modal confirmed', 'success', 2000);
   });
 }
 
