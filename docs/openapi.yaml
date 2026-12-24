@@ -1,0 +1,241 @@
+openapi: 3.0.3
+info:
+  title: PulseCare API
+  version: 1.0.0
+  description: Concurrency-safe clinical appointment booking and operations API (portfolio demo; not for real PHI).
+servers:
+  - url: http://localhost:4000
+    description: Local development
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+    cronSecret:
+      type: apiKey
+      in: header
+      name: x-cron-secret
+paths:
+  /health:
+    get:
+      summary: Liveness probe
+      responses:
+        '200':
+          description: Service is running
+  /ready:
+    get:
+      summary: Readiness probe (checks PostgreSQL connectivity)
+      responses:
+        '200':
+          description: Database connected
+        '503':
+          description: Database disconnected
+  /config/public:
+    get:
+      summary: Non-sensitive public runtime config (demoMode, timezone, feature flags)
+      responses:
+        '200':
+          description: Public config
+  /auth/register:
+    post:
+      summary: Register a new patient account (role strictly locked to patient)
+      responses:
+        '201':
+          description: Created
+        '400':
+          description: Validation error
+        '409':
+          description: Email already exists
+  /auth/login:
+    post:
+      summary: Authenticate and issue access JWT + httpOnly refresh cookie
+      responses:
+        '200':
+          description: Signed in
+        '401':
+          description: Invalid credentials
+  /auth/refresh:
+    post:
+      summary: Rotate refresh token and issue a new access JWT
+      responses:
+        '200':
+          description: Rotated
+        '401':
+          description: Invalid, expired, or reused token
+  /auth/logout:
+    post:
+      summary: Revoke refresh token and clear cookie
+      responses:
+        '200':
+          description: Signed out
+  /auth/me:
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: Current authenticated user profile
+      responses:
+        '200':
+          description: Profile returned
+  /patients/doctors:
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: List active doctors (paginated, filterable by specialisation)
+      responses:
+        '200':
+          description: Doctor list
+  /patients/doctors/{id}/slots:
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: Get timezone-aware slot grid for a doctor on YYYY-MM-DD
+      responses:
+        '200':
+          description: Slot list
+  /patients/appointments:
+    post:
+      security: [{ bearerAuth: [] }]
+      summary: Create an atomic temporary slot hold
+      responses:
+        '201':
+          description: Hold created
+        '409':
+          description: Slot unavailable or on leave
+        '429':
+          description: Max active holds reached
+  /patients/appointments/{id}/symptoms:
+    post:
+      security: [{ bearerAuth: [] }]
+      summary: Save pre-visit symptoms and enqueue async triage summary
+      responses:
+        '202':
+          description: Accepted
+  /patients/appointments/{id}/confirm:
+    post:
+      security: [{ bearerAuth: [] }]
+      summary: Confirm a held appointment
+      responses:
+        '200':
+          description: Confirmed
+  /patients/appointments/{id}/cancel:
+    post:
+      security: [{ bearerAuth: [] }]
+      summary: Cancel an appointment (enforces patient cutoff window)
+      responses:
+        '200':
+          description: Cancelled
+  /patients/appointments/{id}/calendar.ics:
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: Download RFC 5545 .ics calendar invite
+      responses:
+        '200':
+          description: ICS file
+  /patients/doctors/{id}/waitlist:
+    post:
+      security: [{ bearerAuth: [] }]
+      summary: Join FIFO waitlist for a doctor and preferred date
+      responses:
+        '201':
+          description: Joined
+  /doctors/appointments:
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: List authenticated doctor's appointments (paginated, date filter)
+      responses:
+        '200':
+          description: Agenda returned
+  /doctors/appointments/{id}/notes:
+    post:
+      security: [{ bearerAuth: [] }]
+      summary: Save clinical notes, replace reminders, and enqueue patient summary
+      responses:
+        '200':
+          description: Completed
+  /doctors/appointments/{id}/no-show:
+    post:
+      security: [{ bearerAuth: [] }]
+      summary: Mark a confirmed appointment as no_show
+      responses:
+        '200':
+          description: Updated
+  /admin/doctors:
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: List all doctors (paginated)
+      responses:
+        '200':
+          description: Doctor roster
+    post:
+      security: [{ bearerAuth: [] }]
+      summary: Provision a doctor account
+      responses:
+        '201':
+          description: Doctor created
+  /admin/doctors/{id}/leave:
+    post:
+      security: [{ bearerAuth: [] }]
+      summary: Set doctor leave and atomically cancel conflicting appointments
+      responses:
+        '201':
+          description: Leave applied
+  /admin/notifications/failed:
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: List failed and dead-letter notifications
+      responses:
+        '200':
+          description: Dead-letter queue
+  /admin/notifications/{id}/retry:
+    post:
+      security: [{ bearerAuth: [] }]
+      summary: Re-queue a failed/dead notification for immediate delivery
+      responses:
+        '200':
+          description: Re-queued
+  /analytics/summary:
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: Live aggregate analytics (doctor/admin only)
+      responses:
+        '200':
+          description: Analytics snapshot
+  /superadmin/verify:
+    post:
+      security: [{ bearerAuth: [] }]
+      summary: Exchange admin session + SUPERADMIN_ACCESS_KEY for 15m elevated JWT
+      responses:
+        '200':
+          description: Superadmin JWT issued
+  /superadmin/overview:
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: Operational metrics (requires superadmin-scoped JWT)
+      responses:
+        '200':
+          description: Metrics returned
+  /superadmin/system-config:
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: Read persisted SystemConfig
+      responses:
+        '200':
+          description: Config returned
+    patch:
+      security: [{ bearerAuth: [] }]
+      summary: Update persisted SystemConfig
+      responses:
+        '200':
+          description: Updated
+  /superadmin/audit-logs:
+    get:
+      security: [{ bearerAuth: [] }]
+      summary: Searchable audit logs with formula-safe CSV export
+      responses:
+        '200':
+          description: Logs or CSV
+  /internal/cron/tick:
+    post:
+      security: [{ cronSecret: [] }]
+      summary: Idempotent worker tick (holds, waitlist, outbox, reminders, retries)
+      responses:
+        '200':
+          description: Tick completed

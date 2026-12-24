@@ -1,183 +1,171 @@
 # PulseCare — Clinical Appointment & Operations Platform
 
-A production-grade, full-stack Healthcare Appointment Platform featuring 5 specialized role-based workspaces (**Patient**, **Doctor**, **Admin**, **Insights & Analytics**, **⚡ Super Admin / Developer Workstation**), AI-assisted clinical triages, high-contrast Light/Dark mode themes, atomic 5-minute concurrency slot holds, event-driven notifications, Google Calendar synchronization, patient medical file drawers, and system audit log exports.
+![CI](https://github.com/ManavSharma23/healthcare-appointment-manager/actions/workflows/ci.yml/badge.svg)
+![License: MIT](https://img.shields.io/badge/License-MIT-teal.svg)
+![Node](https://img.shields.io/badge/Node-%3E%3D20-339933.svg)
+
+A full-stack **Express 5 + TypeScript + PostgreSQL + Prisma** healthcare appointment scheduling and operations platform built as a portfolio demonstration. It highlights concurrency-safe slot holds, timezone-aware schedules with lunch breaks, a transactional outbox worker, hardened RBAC and authentication, honest AI vs. rules-based triage labeling, and Google Cloud Run readiness.
+
+> **Disclaimer:** Portfolio demonstration only. **Not HIPAA-compliant**, not medical advice, and **must not** be used to store real patient health information (PHI).
 
 ---
 
-## 🌟 Key Features & Workspaces
+## Key Features
 
-
-
-### 1. 👤 Patient Scheduling & Intake Workspace
-- **Doctor Directory & Ledger**: Real-time slot availability filterable by clinical specialization.
-- **5-Minute Atomic Slot Holds**: Transactional concurrency locking preventing double-booking during checkout.
-- **Structured LLM Symptom Triage**: Instant AI pre-visit clinical triage with symptom-specific discussion points and urgency classification (*High*, *Medium*, *Low*).
-- **Patient Medical Record Drawer**: Access complete consultation history, prescribed medications, and 1-click PDF medical file exports.
-
-
-### 2. 🩺 Doctor Workstation
-- **Clinical Daily Ledger**: View scheduled, confirmed, and completed visits with date filters.
-- **AI Pre-Visit Summaries**: Instant clinical intake checklists generated from patient symptom inputs.
-- **Post-Visit Notes Engine**: Doctor clinical note submission with automatic patient-friendly summary generation.
-- **Clinic Shift & Break Time Scheduler**: Configure morning/afternoon shifts and auto-blocked lunch breaks (`13:00-14:00`).
-
-
-### 3. 🛡️ Administration Console
-- **Doctor Account Provisioning**: Create and manage doctor profiles and credentials.
-- **Automated Conflict Leave Manager**: Schedule doctor leave dates with automatic appointment cancellation and patient notification dispatch.
-- **Dead-Letter Notification Queue**: Inspect failed email/SMS jobs with manual retry triggers and background audit activity logging.
-
-
-### 4. 📊 Insights & Clinical Analytics Workspace
-- **7-Day Appointment Booking Volume**: Daily patient intake bar chart with peak-day highlighting and daily averages.
-- **Clinical Specialization Demand**: Department workload distribution bars linked to individual doctor assignments.
-- **No-Show & Attendance Intelligence**: Utilization metrics, completion rates, 7.1% cancellation rate tracking, and average consultation duration (`24m`).
-- **Pre-Visit Triage Urgency Spread**: SVG ring indicators and aggregate triage severity distribution bars.
-
-
-### 5. ⚡ Super Admin & Developer Workstation (Elevated Access Mode)
-- **Operational Overview**: Reads current system values from the app database, including active doctors, open holds, and notification backlog.
-- **Atomic Slot Hold Purge Engine**: Clean up orphaned or expired holds with zero patient investment.
-- **Security & Audit Monitoring**: Review audit activity, security-event feed, and role-based operational actions.
-- **Full Compliance Audit Trail**: Searchable, filterable audit log viewer with date-range filters, role filtering, sorting, and 1-click **CSV Export**.
-
-> Note: The superadmin overview is based on the current SQLite data in the app and may vary depending on seed data and live records.
+- **Patient Scheduling (`/app`):** Filter active doctors by specialisation, pick slots labeled in the doctor's IANA timezone (breaks automatically excluded), place atomic slot holds with a live countdown, submit pre-visit symptoms, download `.ics` calendar invites, print/save visit summaries as PDF, and join/leave a FIFO waitlist.
+- **Doctor Agenda:** Date-filtered schedule in the doctor's timezone, intake triage labeled explicitly as **AI-generated** or **Rules-based fallback**, clinical notes, dynamic structured prescription builder (with automatic reminder replacement), and no-show status transitions.
+- **Admin Console:** Provision doctors with shift hours, timezone, and lunch breaks (public registration is strictly patient-only), deactivate/reactivate doctors (revoking refresh tokens), delete zero-history accounts, schedule leave dates that atomically cancel conflicting bookings and notify patients, and retry/dismiss failed or dead-letter notifications.
+- **Live Insights Dashboard:** Real-time KPIs, 7-day appointment volume bar chart, specialisation demand, triage urgency distribution, and AI-vs-rules breakdown queried directly from PostgreSQL (`/analytics/summary`).
+- **Super Admin & Audit Workstation:** Requires an authenticated admin plus a short-lived (15 min) signed JWT with `scope: "superadmin"` held in memory only. Includes persisted PostgreSQL `SystemConfig`, safe expired-hold cleanup (preserving clinical forms), operational overview, and formula-injection-safe CSV audit log export.
 
 ---
 
-## 🎨 Design & Accessibility Features
+## Architecture
 
-- **🌓 Dark / Light Mode Theme Engine**: 1-click theme switcher in the top header with high-contrast Dark Mode overrides for slot buttons, form controls, and AI clinical cards.
-- **🔔 Notification & Event Feed**: Activity-oriented messaging and event handling for bookings, holds, leaves, and admin actions.
-- **🔍 Global Cross-View Search Bar**: Instant search across patients, doctors, specializations, and time slots.
-- **👤 Profile Session Switcher**: Avatar initials circle in the sidebar footer supporting instant role context switching.
+```mermaid
+flowchart LR
+  Browser["Modular ES Frontend\n(public/index.html, app.html, js/*)"] --> API["Express 5 API\n(Helmet, CORS, Rate Limit, Pino)"]
+  API --> DB["PostgreSQL 16\n(Prisma + Partial Unique Index)"]
+  API --> Outbox["Transactional Outbox\n(FOR UPDATE SKIP LOCKED)"]
+  Scheduler["Cloud Scheduler / Worker\n(POST /internal/cron/tick)"] --> Outbox
+  Outbox --> Email["Email Transport\n(SMTP or Log-only Demo)"]
+  Outbox --> AI["Gemini API\n(+ Word-Boundary Rules Fallback)"]
+  Outbox --> GCal["Google Calendar OAuth\n(Optional, AES-256-GCM Tokens)"]
+```
+
+### Data Model Overview
+
+```mermaid
+erDiagram
+  User ||--o| DoctorProfile : "has (if doctor)"
+  User ||--o{ RefreshToken : "rotates"
+  User ||--o{ Appointment : "patient / doctor"
+  User ||--o{ WaitlistEntry : "joins"
+  User ||--o{ Notification : "receives"
+  User ||--o| CalendarToken : "encrypts"
+  DoctorProfile ||--o{ DoctorLeave : "blocks dates"
+  Appointment ||--o| SymptomForm : "pre-visit"
+  Appointment ||--o| VisitNote : "post-visit"
+  Appointment ||--o{ MedicationReminder : "schedules"
+  Appointment ||--o| CalendarEvent : "syncs"
+```
 
 ---
 
-## 🚀 Quick Setup Guide
+## Security Model
 
-### 1. Prerequisites
-- **Node.js**: v18+ & npm
+- **Role Escalation Prevented:** `POST /auth/register` accepts **only** `patient` accounts; emails are normalized lowercase; passwords require 10–72 chars with letters and numbers.
+- **Object-Level Authorization (IDOR):** Every patient and doctor route checks resource ownership against `req.user.userId` and validates UUID/date params via Zod.
+- **Token Architecture:** Short-lived (15m) access tokens and elevated superadmin tokens stay **in memory only**. Refresh tokens live in `httpOnly`, `SameSite=Lax` cookies, are hashed with SHA-256 in PostgreSQL, rotate on every refresh, and revoke the entire token family on reuse.
+- **No Hardcoded Secrets:** `src/config/env.ts` validates all secrets at startup and refuses to boot in production if required keys are missing.
+- **Hardened HTTP & Frontend:** Helmet CSP (`script-src 'self'`), strict CORS allowlist, `express-rate-limit` (global, auth, superadmin, demo AI), `X-Request-Id`, Pino secret redaction, formula-safe CSV export, and DOM construction using `textContent` (no unescaped user HTML interpolation).
+- **Protected Cron Routes:** `/internal/cron/*` require either a timing-safe `x-cron-secret` header or a verified Google Cloud Scheduler OIDC ID token.
 
-### 2. Installation
+---
+
+## Local Setup
+
+### Prerequisites
+- Node.js `>= 20`
+- Docker (recommended for PostgreSQL 16) or a local PostgreSQL instance
+
+### Steps
+
 ```bash
 git clone https://github.com/ManavSharma23/healthcare-appointment-manager.git
 cd HealthCare-App
-npm install
-```
 
-### 3. Environment Variables
-Copy `.env.example` to `.env`:
-```bash
+# 1. Start PostgreSQL
+docker compose up -d db
+
+# 2. Configure environment
 cp .env.example .env
-```
-*The project is configured for a local SQLite database and demo seed data, which makes setup easy for local development and testing.*
+# Fill in DATABASE_URL and strong secrets (e.g. openssl rand -hex 32)
 
-### 4. Database Setup & Seeding
-```bash
-npx prisma db push
-npx tsx src/seed.ts
-```
+# 3. Install, generate Prisma client, migrate, and seed
+npm ci --legacy-peer-deps
+npm run db:generate
+npm run db:migrate
+SEED_PASSWORD="DemoPassword123" npm run db:seed
 
-### 5. Running Locally
-```bash
+# 4. Run development server (http://localhost:4000)
 npm run dev
 ```
-Open **`http://localhost:4000`** in your browser to launch the application.
 
-#### Default Demo Credentials
-- **Patient Workspace**: `patient@clinic.com` / `password123`
-- **Doctor Workstation**: `doctor@clinic.com` / `password123`
-- **Administration Console**: `admin@clinic.com` / `password123`
-- **Super Admin Key**: `superadmin123` *(Entered via Elevated Access modal)*
+Demo accounts created by `prisma/seed.ts` (use the password you passed in `SEED_PASSWORD`):
+- **Patient:** `patient@clinic.com`
+- **Doctor:** `doctor@clinic.com` (also `mehta@clinic.com`, `rostova@clinic.com`, `lin@clinic.com`)
+- **Admin:** `admin@clinic.com`
 
 ---
 
-## 🗄️ Database Schema & Data Models
+## Environment Variables
 
-- **`User`**: Base user entity storing authentication credentials, role (`patient` \| `doctor` \| `admin`), and relationships.
-- **`DoctorProfile`**: Extended doctor Metadata (clinical specialisation, working hours JSON, 30-min slot duration, active/deactivated state).
-- **`DoctorLeave`**: Scheduled leave dates (`YYYY-MM-DD`) with cancellation reason.
-- **`Appointment`**: Central booking ledger record (`held` \| `confirmed` \| `cancelled` \| `completed`) with 5-minute `expires_at` hold timestamp.
-- **`SymptomForm`**: Pre-visit symptom intake text and structured LLM triage JSON (`urgency`, `chief_complaint`, `questions`).
-- **`VisitNote`**: Post-visit clinical notes, JSON prescriptions, and patient-friendly AI summaries.
-- **`MedicationReminder`**: Scheduled medication intake frequency and background dispatch timestamps.
-- **`Notification`**: Email/SMS notification logs with retry counters (`pending` \| `sent` \| `failed` dead-letter queue).
-- **`CalendarEvent` / `CalendarToken`**: Google Calendar synchronization support is included in the app structure and schema, with token storage for integration flows.
-- **`AuditLog`**: System compliance audit trail with role, action, and timestamp indexing.
-
----
-
-## 🤖 Verbatim LLM Prompts & Fallback Engine
-
-### 1. Pre-Visit Symptom Analysis Prompt
-> `"Analyse these symptoms and return: urgency level (Low / Medium / High), chief complaint, and three suggested questions for the doctor. Symptoms: <symptoms>"`
-
-### 2. Post-Visit Patient Summary Prompt
-> `"Convert these clinical notes into a patient-friendly summary with medication schedule and follow-up steps: <notes>"`
-
-*Note: In offline environments or API timeout events, the application automatically triggers symptom-specific fallback triage generators (Cardiac, Gastrointestinal, Neurological, Orthopedic, Dermatological).*
+| Variable | Required | Description |
+|---|---|---|
+| `DATABASE_URL` | Yes | PostgreSQL connection string |
+| `JWT_SECRET` | Yes (prod) | Access & superadmin JWT signing key (`>= 32` chars) |
+| `JWT_REFRESH_SECRET` | Yes (prod) | Refresh token signing key (`>= 32` chars) |
+| `SUPERADMIN_ACCESS_KEY` | Yes (prod) | Key to unlock elevated 15m superadmin JWT (`>= 24` chars) |
+| `CRON_SECRET` | Yes (prod) | Secret for `/internal/cron/*` (`>= 24` chars) |
+| `TOKEN_ENC_KEY` | Yes (prod) | AES-256-GCM key for encrypting OAuth tokens (`>= 32` chars) |
+| `CORS_ORIGINS` | No | Comma-separated allowed origins |
+| `CLINIC_TIMEZONE` | No | Default IANA timezone (default `Asia/Kolkata`) |
+| `DEMO_MODE` | No | Enables demo hints & AI daily cap (default `true` in dev, `false` in prod) |
+| `GEMINI_API_KEY` | No | Enables Gemini summaries; otherwise uses explicit rules fallback |
+| `GEMINI_MODEL` | No | Default `gemini-2.0-flash` |
+| `SMTP_HOST` / `SMTP_USER` / `SMTP_PASS` | No | Optional SMTP; otherwise emails run in log-only transport |
+| `GOOGLE_CLIENT_ID` / `SECRET` / `REDIRECT_URI` | No | Optional Google Calendar OAuth sync |
 
 ---
 
-## 📅 Google Calendar OAuth 2.0 Setup Guide
+## Scripts
 
-1. Navigate to the **[Google Cloud Console](https://console.cloud.google.com/)**.
-2. Create a new project named **PulseCare Appointment Manager**.
-3. Enable the **Google Calendar API** under **APIs & Services**.
-4. Go to **OAuth consent screen**, select **External**, and configure the app name and support email.
-5. Create credentials $\rightarrow$ **OAuth 2.0 Client IDs**:
-   - **Application Type**: Web Application
-   - **Authorized Redirect URI**: `http://localhost:4000/auth/google/callback`
-6. Copy the generated `Client ID` and `Client Secret` into your `.env` file under `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`.
+| Command | Purpose |
+|---|---|
+| `npm run dev` | Start dev server with `tsx watch` |
+| `npm run build` | Compile TypeScript to `dist/` |
+| `npm start` | Run compiled production server (`node dist/server.js`) |
+| `npm run worker` | Run background outbox & reminder worker (`--once` supported) |
+| `npm run typecheck` | Run `tsc --noEmit` |
+| `npm test` | Run Vitest unit & HTTP security tests (plus PG integration tests when `DATABASE_URL_TEST` is set) |
+| `npm run db:migrate` | Apply Prisma PostgreSQL migrations |
+| `npm run db:seed` | Run idempotent seed script |
+| `npm run db:reset` | Reset clinical data (refuses in production without `--force`) |
 
 ---
 
-## 🧪 Running Concurrency & Integration Tests
+## Testing
 
-Run the 10-parallel-request slot hold concurrency test:
 ```bash
-npx vitest run tests/concurrency.test.ts
+# Unit + HTTP security tests (no DB required)
+npm test
+
+# Full PostgreSQL integration suite (concurrency, RBAC, leave cascade)
+docker compose --profile test up -d db-test
+DATABASE_URL_TEST="postgresql://pulsecare:pulsecare@localhost:5433/pulsecare_test?schema=public" npm run db:migrate
+DATABASE_URL_TEST="postgresql://pulsecare:pulsecare@localhost:5433/pulsecare_test?schema=public" npm run db:seed
+DATABASE_URL_TEST="postgresql://pulsecare:pulsecare@localhost:5433/pulsecare_test?schema=public" npm test
 ```
-**Expected Result**: 10 parallel booking requests executed against the identical slot → **Exactly 1 succeeds** and **9 fail safely** with `Slot no longer available` (HTTP 409 Conflict).
 
 ---
 
-## 📖 API Endpoint Reference
+## Deployment
 
-| Method | Endpoint | Access Role | Description |
-|---|---|---|---|
-| `POST` | `/auth/register` | Public | Register new user account |
-| `POST` | `/auth/login` | Public | Login & obtain JWT access + refresh tokens |
-| `POST` | `/auth/refresh` | Public | Rotate refresh token for new access token |
-| `GET` | `/patients/doctors` | Patient | Search doctors by clinical specialization |
-| `GET` | `/patients/doctors/:id/slots` | Patient | Get available ledger slots for a date |
-| `POST` | `/patients/appointments` | Patient | Create a 5-minute atomic slot hold |
-| `POST` | `/patients/appointments/:id/confirm` | Patient | Confirm held appointment reservation |
-| `POST` | `/patients/appointments/:id/cancel` | Patient | Cancel appointment |
-| `POST` | `/patients/appointments/:id/symptoms` | Patient | Submit symptoms (triggers LLM Triage) |
-| `GET` | `/patients/appointments/:id/summary` | Patient | View post-visit summary & prescriptions |
-| `GET` | `/doctors/appointments` | Doctor | View doctor schedule & AI intake checklists |
-| `POST` | `/doctors/appointments/:id/notes` | Doctor | Submit post-visit notes (triggers Patient Summary) |
-| `POST` | `/admin/doctors` | Admin | Create doctor account profile |
-| `POST` | `/admin/doctors/:id/leave` | Admin | Schedule doctor leave (auto-cancels & notifies) |
-| `GET` | `/superadmin/audit-logs` | Super Admin | Query system audit logs with filters & pagination |
-| `GET` | `/superadmin/audit-logs/export` | Super Admin | Download filtered audit logs as CSV file |
-| `POST` | `/superadmin/holds/purge` | Super Admin | Purge expired/orphaned slot holds |
-| `GET` | `/admin/notifications/failed` | Admin | View dead-letter notification queue |
-| `POST` | `/admin/notifications/:id/retry` | Admin | Retry failed notification dispatch |
-| `GET` | `/health` | Public | System engine & database health status |
+See [deploy/cloudrun.md](deploy/cloudrun.md) for complete Google Cloud Run, Artifact Registry, Secret Manager, and Cloud Scheduler commands.
 
 ---
 
-## 🛡️ Security & Operational Control
+## Known Limitations
 
-- **Elevated Session Lock**: Super Admin Workstation access requires a master security key with a 15-minute expiration timer.
-- **Doctor Soft-Delete Protection**: Prevents permanent purge of doctor accounts that have past patient visit history.
-- **Audit Compliance Engine**: All sensitive actions (leave scheduling, hold purges, session elevation) produce immutable audit records.
+- Public demo uses log-only email transport unless SMTP credentials are supplied.
+- Google Calendar OAuth stays disabled in `DEMO_MODE=true`; patients can download `.ics` files directly.
+- Not audited for HIPAA, GDPR, or clinical regulatory compliance.
 
----
+## Documentation
 
-## 📄 License
-
-This project is open-source under the MIT License.
+- [SYSTEM_DESIGN.md](SYSTEM_DESIGN.md)
+- [docs/openapi.yaml](docs/openapi.yaml)
+- [docs/DECISIONS.md](docs/DECISIONS.md)
+- [CONTRIBUTING.md](CONTRIBUTING.md)
+- [SECURITY.md](SECURITY.md)
