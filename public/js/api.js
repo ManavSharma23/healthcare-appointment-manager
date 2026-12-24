@@ -63,12 +63,7 @@ export async function restoreSession() {
 }
 
 export async function apiFetch(url, options = {}) {
-  const {
-    method = 'GET',
-    body,
-    useSuperAdmin = false,
-    retryOn401 = true,
-  } = options;
+  const { method = 'GET', body, useSuperAdmin = false, retryOn401 = true } = options;
 
   const headers = { ...(options.headers || {}) };
   if (body !== undefined && !headers['Content-Type']) {
@@ -98,8 +93,7 @@ export async function apiFetch(url, options = {}) {
 
   if (!res.ok) {
     const message =
-      (data && typeof data === 'object' && data.error) ||
-      `Request failed (${res.status})`;
+      (data && typeof data === 'object' && data.error) || `Request failed (${res.status})`;
     const err = new Error(message);
     err.status = res.status;
     err.details = data && typeof data === 'object' ? data.details : undefined;

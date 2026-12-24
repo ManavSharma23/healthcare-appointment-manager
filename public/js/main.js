@@ -1,10 +1,4 @@
-import {
-  apiFetch,
-  clearSession,
-  getAuthState,
-  restoreSession,
-  setSession,
-} from './api.js';
+import { apiFetch, clearSession, getAuthState, restoreSession, setSession } from './api.js';
 import { initThemeToggle, setButtonLoading, showToast } from './dom.js';
 import { renderPatientDashboard } from './views/patient.js';
 import { renderDoctorDashboard } from './views/doctor.js';
@@ -17,7 +11,9 @@ let currentTab = null;
 
 function toggleMobileSidebar(open) {
   const sidebar = document.getElementById('sidebar');
+  const toggleBtn = document.getElementById('menuToggleBtn');
   if (sidebar) sidebar.classList.toggle('open', open);
+  if (toggleBtn) toggleBtn.setAttribute('aria-expanded', String(Boolean(open)));
 }
 
 function renderAuthScreen() {
@@ -28,10 +24,15 @@ function renderAuthScreen() {
 
   const demoHint = document.getElementById('demoAccountsHint');
   demoHint.replaceChildren();
-  if (publicConfig?.demoMode && Array.isArray(publicConfig.demoAccounts) && publicConfig.demoAccounts.length) {
+  if (
+    publicConfig?.demoMode &&
+    Array.isArray(publicConfig.demoAccounts) &&
+    publicConfig.demoAccounts.length
+  ) {
     const p = document.createElement('p');
     p.className = 'muted';
-    p.textContent = 'Demo mode enabled — click an email to prefill the sign-in form (use the password set in SEED_PASSWORD):';
+    p.textContent =
+      'Demo mode enabled — click an email to prefill the sign-in form (use the password set in SEED_PASSWORD):';
     const row = document.createElement('div');
     row.className = 'btn-group';
     for (const acc of publicConfig.demoAccounts) {
@@ -57,8 +58,12 @@ function switchAuthMode(mode) {
   const isLogin = mode === 'login';
   document.getElementById('loginForm').classList.toggle('hidden', !isLogin);
   document.getElementById('registerForm').classList.toggle('hidden', isLogin);
-  document.getElementById('tabLogin').classList.toggle('active', isLogin);
-  document.getElementById('tabRegister').classList.toggle('active', !isLogin);
+  const tabLogin = document.getElementById('tabLogin');
+  const tabRegister = document.getElementById('tabRegister');
+  tabLogin.classList.toggle('active', isLogin);
+  tabLogin.setAttribute('aria-selected', String(isLogin));
+  tabRegister.classList.toggle('active', !isLogin);
+  tabRegister.setAttribute('aria-selected', String(!isLogin));
 }
 
 function getAllowedTabs(role) {
@@ -136,7 +141,9 @@ async function init() {
   }
 
   document.getElementById('tabLogin').addEventListener('click', () => switchAuthMode('login'));
-  document.getElementById('tabRegister').addEventListener('click', () => switchAuthMode('register'));
+  document
+    .getElementById('tabRegister')
+    .addEventListener('click', () => switchAuthMode('register'));
   document.getElementById('menuToggleBtn').addEventListener('click', () => {
     const sidebar = document.getElementById('sidebar');
     toggleMobileSidebar(!sidebar.classList.contains('open'));

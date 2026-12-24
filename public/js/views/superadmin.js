@@ -1,9 +1,4 @@
-import {
-  apiFetch,
-  downloadAuthenticatedFile,
-  getAuthState,
-  setSuperAdminToken,
-} from '../api.js';
+import { apiFetch, downloadAuthenticatedFile, getAuthState, setSuperAdminToken } from '../api.js';
 import { formatLocalDateTime, setButtonLoading, showToast } from '../dom.js';
 
 export async function renderSuperAdminDashboard(container) {
@@ -63,7 +58,12 @@ export async function renderSuperAdminDashboard(container) {
   const topBar = document.createElement('div');
   topBar.className = 'card list-card-top';
   const statusText = document.createElement('div');
-  statusText.innerHTML = '<strong>Elevated Super Admin Session Active</strong><div class="meta-line">Token held in memory only · expires in 15 min</div>';
+  const statusStrong = document.createElement('strong');
+  statusStrong.textContent = 'Elevated Super Admin Session Active';
+  const statusMeta = document.createElement('div');
+  statusMeta.className = 'meta-line';
+  statusMeta.textContent = 'Token held in memory only · expires in 15 min';
+  statusText.append(statusStrong, statusMeta);
   const lockBtn = document.createElement('button');
   lockBtn.type = 'button';
   lockBtn.className = 'btn btn-secondary btn-sm';
@@ -138,9 +138,13 @@ export async function renderSuperAdminDashboard(container) {
   });
 
   csvBtn.addEventListener('click', () => {
-    downloadAuthenticatedFile('/superadmin/audit-logs?exportFormat=csv', 'pulsecare-audit-logs.csv', {
-      useSuperAdmin: true,
-    }).catch((e) => showToast(e.message, 'error'));
+    downloadAuthenticatedFile(
+      '/superadmin/audit-logs?exportFormat=csv',
+      'pulsecare-audit-logs.csv',
+      {
+        useSuperAdmin: true,
+      }
+    ).catch((e) => showToast(e.message, 'error'));
   });
 
   async function loadOverview() {

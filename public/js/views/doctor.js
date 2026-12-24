@@ -1,10 +1,5 @@
 import { apiFetch } from '../api.js';
-import {
-  formatDateOnly,
-  formatLocalDateTime,
-  setButtonLoading,
-  showToast,
-} from '../dom.js';
+import { formatDateOnly, formatLocalDateTime, setButtonLoading, showToast } from '../dom.js';
 
 export async function renderDoctorDashboard(container) {
   container.replaceChildren();
@@ -89,7 +84,8 @@ export async function renderDoctorDashboard(container) {
           const lbl = document.createElement('strong');
           lbl.textContent = 'Patient symptoms & intake summary';
           const src = document.createElement('span');
-          src.className = a.symptom_summary.ai_source === 'llm' ? 'badge badge-teal' : 'badge badge-slate';
+          src.className =
+            a.symptom_summary.ai_source === 'llm' ? 'badge badge-teal' : 'badge badge-slate';
           src.textContent =
             a.symptom_summary.ai_status === 'pending'
               ? 'Generating...'
@@ -139,13 +135,15 @@ export async function renderDoctorDashboard(container) {
             dose.value = initial.dosage || '';
             const freq = document.createElement('select');
             freq.className = 'input';
-            ['daily', 'twice_daily', 'three_times_daily', 'once', 'weekly', 'as_needed'].forEach((f) => {
-              const opt = document.createElement('option');
-              opt.value = f;
-              opt.textContent = f.replace(/_/g, ' ');
-              if (initial.frequency === f) opt.selected = true;
-              freq.appendChild(opt);
-            });
+            ['daily', 'twice_daily', 'three_times_daily', 'once', 'weekly', 'as_needed'].forEach(
+              (f) => {
+                const opt = document.createElement('option');
+                opt.value = f;
+                opt.textContent = f.replace(/_/g, ' ');
+                if (initial.frequency === f) opt.selected = true;
+                freq.appendChild(opt);
+              }
+            );
             const dur = document.createElement('input');
             dur.className = 'input';
             dur.placeholder = 'Duration (e.g. 7 days)';

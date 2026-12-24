@@ -29,11 +29,11 @@
       </p>
 
       <div class="tab-bar" role="tablist" aria-label="Authentication mode">
-        <button id="tabLogin" type="button" role="tab" class="tab-btn active">Sign in</button>
-        <button id="tabRegister" type="button" role="tab" class="tab-btn">Create patient account</button>
+        <button id="tabLogin" type="button" role="tab" aria-selected="true" aria-controls="loginForm" class="tab-btn active">Sign in</button>
+        <button id="tabRegister" type="button" role="tab" aria-selected="false" aria-controls="registerForm" class="tab-btn">Create patient account</button>
       </div>
 
-      <form id="loginForm" class="stack-sm">
+      <form id="loginForm" role="tabpanel" aria-labelledby="tabLogin" class="stack-sm">
         <label class="stack-xs">
           <span class="label">Email</span>
           <input id="loginEmail" type="email" class="input" required autocomplete="email" placeholder="you@clinic.com">
@@ -45,7 +45,7 @@
         <button type="submit" class="btn btn-primary">Sign in</button>
       </form>
 
-      <form id="registerForm" class="stack-sm hidden">
+      <form id="registerForm" role="tabpanel" aria-labelledby="tabRegister" class="stack-sm hidden">
         <label class="stack-xs">
           <span class="label">Full name</span>
           <input id="regName" type="text" class="input" required minlength="2" maxlength="120" autocomplete="name" placeholder="Alex Rivera">
@@ -89,12 +89,16 @@
         Demo Environment — Portfolio showcase only; do not enter real personal health information.
       </div>
       <header class="topbar">
-        <button id="menuToggleBtn" type="button" class="btn btn-secondary btn-sm mobile-only" aria-label="Toggle navigation menu">Menu</button>
+        <button id="menuToggleBtn" type="button" class="btn btn-secondary btn-sm mobile-only" aria-label="Toggle navigation menu" aria-expanded="false" aria-controls="sidebar">Menu</button>
         <span class="muted">PulseCare Clinical Platform</span>
       </header>
       <main id="workspaceRoot" class="workspace-content" tabindex="-1"></main>
     </div>
   </div>
+
+  <noscript>
+    <div style="padding:2rem;text-align:center;">JavaScript is required to use the PulseCare workspace.</div>
+  </noscript>
 
   <script type="module" src="/js/main.js"></script>
 </body>

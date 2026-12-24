@@ -62,14 +62,19 @@ export async function renderPatientDashboard(container, publicConfig) {
 
   const bookHeader = document.createElement('div');
   bookHeader.className = 'card-header';
-  bookHeader.innerHTML = `
-    <div>
-      <h2 id="bookTitle">Book an Appointment</h2>
-      <p class="muted">Atomic slot holds prevent double-booking across concurrent requests.</p>
-    </div>
-    <span class="badge badge-teal" id="clinicTzBadge"></span>`;
-  bookHeader.querySelector('#clinicTzBadge').textContent =
-    publicConfig?.clinicTimezone || 'Clinic timezone';
+  const bookHeaderText = document.createElement('div');
+  const bookTitle = document.createElement('h2');
+  bookTitle.id = 'bookTitle';
+  bookTitle.textContent = 'Book an Appointment';
+  const bookSub = document.createElement('p');
+  bookSub.className = 'muted';
+  bookSub.textContent = 'Atomic slot holds prevent double-booking across concurrent requests.';
+  bookHeaderText.append(bookTitle, bookSub);
+  const clinicTzBadge = document.createElement('span');
+  clinicTzBadge.className = 'badge badge-teal';
+  clinicTzBadge.id = 'clinicTzBadge';
+  clinicTzBadge.textContent = publicConfig?.clinicTimezone || 'Clinic timezone';
+  bookHeader.append(bookHeaderText, clinicTzBadge);
 
   const stepper = document.createElement('ol');
   stepper.id = 'bookingStepper';
@@ -205,7 +210,8 @@ export async function renderPatientDashboard(container, publicConfig) {
         spec.textContent = doc.specialisation;
         const meta = document.createElement('span');
         meta.className = 'meta-line';
-        const brk = doc.break_start && doc.break_end ? ` · Break ${doc.break_start}–${doc.break_end}` : '';
+        const brk =
+          doc.break_start && doc.break_end ? ` · Break ${doc.break_start}–${doc.break_end}` : '';
         meta.textContent = `${doc.working_hours?.start || '09:00'}–${doc.working_hours?.end || '17:00'} ${doc.timezone}${brk}`;
         card.append(name, spec, meta);
         card.addEventListener('click', () => {
@@ -421,8 +427,7 @@ export async function renderPatientDashboard(container, publicConfig) {
           lbl.textContent = 'Pre-visit triage';
           hdr.append(lbl, renderAiBadge(a.symptom_form.ai_source, a.symptom_form.ai_status));
           const txt = document.createElement('p');
-          txt.textContent =
-            a.symptom_form.ai_summary?.chief_complaint || a.symptom_form.symptoms;
+          txt.textContent = a.symptom_form.ai_summary?.chief_complaint || a.symptom_form.symptoms;
           box.append(hdr, txt);
           row.appendChild(box);
         }
@@ -475,7 +480,8 @@ export async function renderPatientDashboard(container, publicConfig) {
           cancelBtn.addEventListener('click', async () => {
             const ok = await showConfirmDialog({
               title: 'Cancel appointment?',
-              message: 'This releases your slot immediately and may notify the next person on the waitlist.',
+              message:
+                'This releases your slot immediately and may notify the next person on the waitlist.',
               confirmLabel: 'Cancel appointment',
               danger: true,
             });

@@ -15,20 +15,72 @@ export async function renderAdminDashboard(container) {
   // Provision doctor card
   const createCard = document.createElement('section');
   createCard.className = 'card';
-  createCard.innerHTML = '<h2>Provision Doctor Account</h2><p class="muted">Self-registration is restricted to patients. Create clinicians here.</p>';
+  const createTitle = document.createElement('h2');
+  createTitle.textContent = 'Provision Doctor Account';
+  const createSub = document.createElement('p');
+  createSub.className = 'muted';
+  createSub.textContent = 'Self-registration is restricted to patients. Create clinicians here.';
+  createCard.append(createTitle, createSub);
+
   const form = document.createElement('form');
   form.className = 'form-grid';
-  form.innerHTML = `
-    <input class="input" name="name" placeholder="Full name (e.g. Priya Nair)" required>
-    <input class="input" name="email" type="email" placeholder="Email" required>
-    <input class="input" name="password" type="password" placeholder="Password (min 10 chars, letter+number)" required minlength="10">
-    <input class="input" name="specialisation" placeholder="Specialisation" required>
-    <input class="input" name="slot_duration_min" type="number" min="10" max="120" value="30" placeholder="Slot duration (min)">
-    <input class="input" name="start" type="time" value="09:00" aria-label="Shift start">
-    <input class="input" name="end" type="time" value="17:00" aria-label="Shift end">
-    <input class="input" name="break_start" type="time" value="13:00" aria-label="Break start">
-    <input class="input" name="break_end" type="time" value="14:00" aria-label="Break end">
-    <button class="btn btn-primary" type="submit">Create doctor</button>`;
+  const makeInput = (opts) => {
+    const el = document.createElement('input');
+    el.className = 'input';
+    Object.entries(opts).forEach(([k, v]) => {
+      if (v === true) el.setAttribute(k, '');
+      else if (v !== false && v !== undefined) el.setAttribute(k, String(v));
+    });
+    return el;
+  };
+  const submitDocBtn = document.createElement('button');
+  submitDocBtn.className = 'btn btn-primary';
+  submitDocBtn.type = 'submit';
+  submitDocBtn.textContent = 'Create doctor';
+
+  form.append(
+    makeInput({
+      name: 'name',
+      placeholder: 'Full name (e.g. Priya Nair)',
+      required: true,
+      'aria-label': 'Doctor full name',
+    }),
+    makeInput({
+      name: 'email',
+      type: 'email',
+      placeholder: 'Email',
+      required: true,
+      'aria-label': 'Doctor email',
+    }),
+    makeInput({
+      name: 'password',
+      type: 'password',
+      placeholder: 'Password (min 10 chars, letter+number)',
+      required: true,
+      minlength: 10,
+      'aria-label': 'Temporary password',
+    }),
+    makeInput({
+      name: 'specialisation',
+      placeholder: 'Specialisation',
+      required: true,
+      'aria-label': 'Specialisation',
+    }),
+    makeInput({
+      name: 'slot_duration_min',
+      type: 'number',
+      min: 10,
+      max: 120,
+      value: 30,
+      placeholder: 'Slot duration (min)',
+      'aria-label': 'Slot duration in minutes',
+    }),
+    makeInput({ name: 'start', type: 'time', value: '09:00', 'aria-label': 'Shift start' }),
+    makeInput({ name: 'end', type: 'time', value: '17:00', 'aria-label': 'Shift end' }),
+    makeInput({ name: 'break_start', type: 'time', value: '13:00', 'aria-label': 'Break start' }),
+    makeInput({ name: 'break_end', type: 'time', value: '14:00', 'aria-label': 'Break end' }),
+    submitDocBtn
+  );
   createCard.appendChild(form);
 
   // Roster card
@@ -180,7 +232,8 @@ export async function renderAdminDashboard(container) {
           delBtn.addEventListener('click', async () => {
             const ok = await showConfirmDialog({
               title: `Delete ${doc.name}?`,
-              message: 'This doctor has zero historical appointments and will be permanently removed.',
+              message:
+                'This doctor has zero historical appointments and will be permanently removed.',
               confirmLabel: 'Delete',
               danger: true,
             });

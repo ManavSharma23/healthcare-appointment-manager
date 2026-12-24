@@ -104,8 +104,20 @@ export function showConfirmDialog({ title, message, confirmLabel = 'Confirm', da
       resolve(result);
     };
 
+    const focusables = [cancelBtn, confirmBtn];
     const onKey = (e) => {
-      if (e.key === 'Escape') cleanup(false);
+      if (e.key === 'Escape') {
+        cleanup(false);
+      } else if (e.key === 'Tab') {
+        const idx = focusables.indexOf(document.activeElement);
+        if (e.shiftKey && idx <= 0) {
+          e.preventDefault();
+          focusables[focusables.length - 1].focus();
+        } else if (!e.shiftKey && idx === focusables.length - 1) {
+          e.preventDefault();
+          focusables[0].focus();
+        }
+      }
     };
     document.addEventListener('keydown', onKey);
 
