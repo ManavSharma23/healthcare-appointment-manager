@@ -7440,3 +7440,128 @@ section[id],
     animation: none !important;
   }
 }
+
+/* ============================================================================
+   Home Interactive Architecture Map, Triage Sandbox & Features Simulators
+   ============================================================================ */
+.home-interactive-split {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.25rem;
+}
+
+.home-diag-grid {
+  display: grid;
+  grid-template-columns: 1fr 18px 1fr 18px 1fr 18px 1fr;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.home-diag-node {
+  padding: 0.65rem 0.5rem;
+  border-radius: 10px;
+  border: 1.5px solid var(--border);
+  background: var(--surface-alt);
+  color: var(--text);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 0.12rem;
+  font-size: 0.78rem;
+  cursor: pointer;
+  transition:
+    border-color 160ms ease,
+    background-color 160ms ease,
+    transform 150ms ease;
+}
+
+.home-diag-node span {
+  font-size: 0.68rem;
+  color: var(--muted);
+}
+
+.home-diag-node .diag-step {
+  font-family: var(--font-mono);
+  font-weight: 700;
+  color: #0d9488;
+}
+
+.home-diag-node.active {
+  border-color: #10b981;
+  background: rgba(16, 185, 129, 0.1);
+  transform: translateY(-2px);
+}
+
+.diag-arrow {
+  text-align: center;
+  color: #0d9488;
+  font-weight: 700;
+  font-size: 0.82rem;
+}
+
+.home-diag-detail,
+.triage-output-box {
+  padding: 0.85rem 1rem;
+  border-radius: 10px;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+}
+
+.triage-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.triage-preset-chip {
+  padding: 0.32rem 0.7rem;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  color: var(--text);
+  font-size: 0.76rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background-color 150ms ease,
+    border-color 150ms ease,
+    color 150ms ease;
+}
+
+.triage-preset-chip.active {
+  background: #0f766e;
+  border-color: #0f766e;
+  color: #ffffff;
+}
+
+.eng-node-btn {
+  cursor: pointer;
+  transition:
+    border-color 150ms ease,
+    background-color 150ms ease;
+}
+
+.eng-node-btn.active {
+  border-color: #34d399;
+  background: rgba(16, 185, 129, 0.18);
+  color: #6ee7b7;
+}
+
+.eng-step-lit {
+  border-color: #34d399 !important;
+  background: rgba(16, 185, 129, 0.22) !important;
+  color: #6ee7b7 !important;
+}
+
+@media (max-width: 980px) {
+  .home-interactive-split {
+    grid-template-columns: 1fr;
+  }
+  .home-diag-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .diag-arrow {
+    display: none;
+  }
+}

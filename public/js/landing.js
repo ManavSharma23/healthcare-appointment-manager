@@ -677,3 +677,119 @@ initDoubleBookingRace();
 initScreenshotTabs();
 initCopyButtons();
 initNavTransitions();
+
+// Interactive Home Architecture Map & Trace
+function initHomeDiagram() {
+  const grid = document.getElementById('homeDiagGrid');
+  const titleEl = document.getElementById('homeDiagTitle');
+  const fileEl = document.getElementById('homeDiagFile');
+  const bodyEl = document.getElementById('homeDiagBody');
+  const traceBtn = document.getElementById('homeTraceBtn');
+  if (!grid || !titleEl || !fileEl || !bodyEl) return;
+
+  const nodes = Array.from(grid.querySelectorAll('.home-diag-node'));
+  const info = {
+    client: {
+      title: 'Browser UI — Safe DOM Rendering',
+      file: 'public/js/views/patient.js',
+      body: 'Access tokens stay strictly in memory. All UI elements are built with document.createElement and textContent — zero innerHTML anywhere.',
+    },
+    api: {
+      title: 'Express 5 — Auth, Rate Limit & Zod',
+      file: 'src/routes/patientRoutes.ts',
+      body: 'Helmet enforces strict CSP, CORS checks origin allowlist, express-rate-limit throttles bursts, and Zod validates every payload before hitting the DB.',
+    },
+    db: {
+      title: 'PostgreSQL — Partial Unique Index Lock',
+      file: 'prisma/schema.prisma',
+      body: 'Partial unique index uniq_doc_slot on (doctor_id, slot_start) WHERE status IN (held, confirmed) guarantees zero double-bookings under parallel requests.',
+    },
+    worker: {
+      title: 'Transactional Outbox — SKIP LOCKED Worker',
+      file: 'src/workers/outboxWorker.ts',
+      body: 'Domain commits and outbox events share one transaction. Workers claim rows with FOR UPDATE SKIP LOCKED and retry failed deliveries.',
+    },
+  };
+
+  const selectNode = (key) => {
+    const item = info[key];
+    if (!item) return;
+    nodes.forEach((n) => {
+      const active = n.dataset.diagKey === key;
+      n.classList.toggle('active', active);
+      n.setAttribute('aria-selected', String(active));
+    });
+    titleEl.textContent = item.title;
+    fileEl.textContent = item.file;
+    bodyEl.textContent = item.body;
+  };
+
+  nodes.forEach((n) => {
+    n.addEventListener('click', () => selectNode(n.dataset.diagKey || 'client'));
+  });
+
+  if (traceBtn) {
+    traceBtn.addEventListener('click', () => {
+      const keys = ['client', 'api', 'db', 'worker'];
+      traceBtn.disabled = true;
+      traceBtn.textContent = 'Tracing...';
+      keys.forEach((k, i) => {
+        window.setTimeout(() => {
+          selectNode(k);
+          if (i === keys.length - 1) {
+            traceBtn.disabled = false;
+            traceBtn.textContent = '▶ Trace request';
+          }
+        }, i * 420);
+      });
+    });
+  }
+}
+
+// Interactive Home Triage Sandbox (deterministic rules matching backend fallback)
+function initHomeTriageSandbox() {
+  const input = document.getElementById('homeTriageInput');
+  const badge = document.getElementById('triageUrgencyBadge');
+  const summary = document.getElementById('homeTriageSummary');
+  const chips = Array.from(document.querySelectorAll('.triage-preset-chip'));
+  if (!input || !badge || !summary) return;
+
+  const classify = (text) => {
+    const lower = text.toLowerCase();
+    if (/chest pain|shortness of breath|faint|severe|bleeding/.test(lower)) {
+      badge.className = 'badge status-cancelled';
+      badge.textContent = 'HIGH URGENCY';
+      summary.textContent =
+        'Red-flag cardiovascular/respiratory keywords detected; prioritize immediate clinical review or urgent care guidance.';
+    } else if (/palpitation|fever|dizzy|rash|migraine|infection|pain/.test(lower)) {
+      badge.className = 'badge status-held';
+      badge.textContent = 'MEDIUM URGENCY';
+      summary.textContent =
+        'Moderate acute symptoms noted; clinician should review onset, vitals, and symptom progression during visit.';
+    } else {
+      badge.className = 'badge status-confirmed';
+      badge.textContent = 'LOW URGENCY';
+      summary.textContent =
+        'Routine or follow-up consultation request; no acute red-flag indicators detected in intake text.';
+    }
+  };
+
+  input.addEventListener('input', () => {
+    chips.forEach((c) => c.classList.remove('active'));
+    classify(input.value);
+  });
+
+  chips.forEach((chip) => {
+    chip.addEventListener('click', () => {
+      chips.forEach((c) => c.classList.remove('active'));
+      chip.classList.add('active');
+      input.value = chip.dataset.symptom || '';
+      classify(input.value);
+    });
+  });
+
+  classify(input.value);
+}
+
+initHomeDiagram();
+initHomeTriageSandbox();

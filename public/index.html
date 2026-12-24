@@ -35,6 +35,7 @@
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="stylesheet" href="/styles.css" />
   </head>
+
   <body class="landing-body">
     <a href="#mainContent" class="skip-link">Skip to main content</a>
 
@@ -187,6 +188,21 @@
                   />
                 </svg>
                 <span id="heroHoldText">Held 01:05</span>
+              </span>
+            </div>
+
+            <div
+              class="hero-fan-row"
+              style="display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap"
+            >
+              <div class="avatar-fan-group" title="4 seeded clinicians ready in demo">
+                <span class="avatar-fan-item" style="background: #0f766e">AM</span>
+                <span class="avatar-fan-item" style="background: #c2410c">ER</span>
+                <span class="avatar-fan-item" style="background: #4338ca">ML</span>
+                <span class="avatar-fan-item" style="background: #2563eb">SJ</span>
+              </div>
+              <span style="color: rgba(226, 232, 240, 0.82); font-size: 0.8rem">
+                4 specialists online · General, Derm, Neuro, Cardio
               </span>
             </div>
 
@@ -485,6 +501,155 @@
             id="homeFlowInspector"
             class="arch-code"
           ><code>POST /patients/appointments → INSERT INTO appointments (status='held') ON CONFLICT → 409 SLOT_UNAVAILABLE</code></pre>
+        </div>
+      </section>
+
+      <!-- Interactive System Diagram & Live Intake Triage Sandbox -->
+      <section class="landing-section">
+        <div class="container stack-lg">
+          <div class="home-interactive-split">
+            <!-- Left: Clickable End-to-End Request Diagram -->
+            <article class="card stack-sm">
+              <div class="list-card-top" style="flex-wrap: wrap; gap: 0.5rem">
+                <div>
+                  <span class="lab-eyebrow">Live Architecture Map</span>
+                  <h2 style="margin: 0.15rem 0 0">Request lifecycle diagram</h2>
+                </div>
+                <button id="homeTraceBtn" type="button" class="btn btn-emerald btn-sm">
+                  ▶ Trace request
+                </button>
+              </div>
+
+              <div
+                class="home-diag-grid"
+                id="homeDiagGrid"
+                role="tablist"
+                aria-label="Request lifecycle nodes"
+              >
+                <button
+                  type="button"
+                  class="home-diag-node active"
+                  data-diag-key="client"
+                  role="tab"
+                  aria-selected="true"
+                >
+                  <span class="diag-step">01</span>
+                  <strong>Browser UI</strong>
+                  <span>0 innerHTML</span>
+                </button>
+                <span class="diag-arrow" aria-hidden="true">→</span>
+                <button
+                  type="button"
+                  class="home-diag-node"
+                  data-diag-key="api"
+                  role="tab"
+                  aria-selected="false"
+                >
+                  <span class="diag-step">02</span>
+                  <strong>Express 5</strong>
+                  <span>Helmet + Zod</span>
+                </button>
+                <span class="diag-arrow" aria-hidden="true">→</span>
+                <button
+                  type="button"
+                  class="home-diag-node"
+                  data-diag-key="db"
+                  role="tab"
+                  aria-selected="false"
+                >
+                  <span class="diag-step">03</span>
+                  <strong>PostgreSQL</strong>
+                  <span>uniq_doc_slot</span>
+                </button>
+                <span class="diag-arrow" aria-hidden="true">→</span>
+                <button
+                  type="button"
+                  class="home-diag-node"
+                  data-diag-key="worker"
+                  role="tab"
+                  aria-selected="false"
+                >
+                  <span class="diag-step">04</span>
+                  <strong>Outbox</strong>
+                  <span>SKIP LOCKED</span>
+                </button>
+              </div>
+
+              <div id="homeDiagDetail" class="home-diag-detail" role="tabpanel">
+                <div class="list-card-top">
+                  <strong id="homeDiagTitle">Browser UI — Safe DOM Rendering</strong>
+                  <code id="homeDiagFile">public/js/views/patient.js</code>
+                </div>
+                <p id="homeDiagBody" class="muted" style="margin: 0.35rem 0 0; font-size: 0.86rem">
+                  Access tokens stay strictly in memory. All UI elements are built with
+                  document.createElement and textContent — zero innerHTML anywhere.
+                </p>
+              </div>
+            </article>
+
+            <!-- Right: Interactive Pre-Visit Triage Sandbox -->
+            <article class="card stack-sm">
+              <div class="list-card-top" style="flex-wrap: wrap; gap: 0.5rem">
+                <div>
+                  <span class="lab-eyebrow">Interactive Sandbox</span>
+                  <h2 style="margin: 0.15rem 0 0">Pre-visit symptom triage</h2>
+                </div>
+                <span id="triageUrgencyBadge" class="badge status-held">MEDIUM URGENCY</span>
+              </div>
+
+              <div class="triage-chip-row" role="group" aria-label="Sample symptom presets">
+                <button
+                  type="button"
+                  class="triage-preset-chip active"
+                  data-symptom="Mild intermittent palpitations after coffee over the last 3 days"
+                >
+                  Palpitations
+                </button>
+                <button
+                  type="button"
+                  class="triage-preset-chip"
+                  data-symptom="Severe chest pain radiating to left arm with shortness of breath"
+                >
+                  Chest pain
+                </button>
+                <button
+                  type="button"
+                  class="triage-preset-chip"
+                  data-symptom="Low grade fever 100.4F and dry cough since yesterday"
+                >
+                  Fever &amp; cough
+                </button>
+                <button
+                  type="button"
+                  class="triage-preset-chip"
+                  data-symptom="Routine annual blood pressure check and prescription refill"
+                >
+                  Routine checkup
+                </button>
+              </div>
+
+              <label class="stack-xs">
+                <span class="label">Edit symptoms to test rules-based classifier</span>
+                <input
+                  id="homeTriageInput"
+                  type="text"
+                  class="input"
+                  value="Mild intermittent palpitations after coffee over the last 3 days"
+                />
+              </label>
+
+              <div class="triage-output-box">
+                <div class="list-card-top">
+                  <strong style="font-size: 0.82rem">Generated intake summary</strong>
+                  <span class="muted" style="font-size: 0.74rem">Source: Rules-based fallback</span>
+                </div>
+                <p id="homeTriageSummary" style="margin: 0.35rem 0 0; font-size: 0.85rem">
+                  Intermittent palpitations reported; schedule standard evaluation and monitor
+                  triggers.
+                </p>
+              </div>
+            </article>
+          </div>
         </div>
       </section>
     </main>

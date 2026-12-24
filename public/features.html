@@ -194,24 +194,29 @@
           <div class="eng-grid">
             <!-- Concurrency -->
             <article class="eng-card">
-              <span class="eng-eyebrow">CONCURRENCY</span>
+              <div class="list-card-top">
+                <span class="eng-eyebrow">CONCURRENCY</span>
+                <button id="featSimLockBtn" type="button" class="btn btn-secondary btn-sm">
+                  ▶ Simulate
+                </button>
+              </div>
               <h3>Zero Double-Booking</h3>
               <p class="muted">
                 A PostgreSQL partial unique index (<code>uniq_doc_slot</code>) on active
                 <code>held</code> / <code>confirmed</code> rows, paired with serializable slot-grid
                 validation.
               </p>
-              <div class="eng-diagram-box">
+              <div class="eng-diagram-box" id="featLockBox">
                 <div class="eng-flow-stack">
                   <div class="eng-flow-row">
                     <span class="eng-node">Request A</span>
                     <span class="eng-arrow">→</span>
-                    <span class="eng-pill eng-pill-success">✓ held</span>
+                    <span id="featLockA" class="eng-pill eng-pill-success">✓ held</span>
                   </div>
                   <div class="eng-flow-row">
                     <span class="eng-node">Request B</span>
                     <span class="eng-arrow">→</span>
-                    <span class="eng-pill eng-pill-danger">✕ rejected</span>
+                    <span id="featLockB" class="eng-pill eng-pill-danger">✕ 409 rejected</span>
                   </div>
                 </div>
               </div>
@@ -219,21 +224,28 @@
 
             <!-- Reliability -->
             <article class="eng-card">
-              <span class="eng-eyebrow">RELIABILITY</span>
+              <div class="list-card-top">
+                <span class="eng-eyebrow">RELIABILITY</span>
+                <button id="featSimOutboxBtn" type="button" class="btn btn-secondary btn-sm">
+                  ▶ Trace
+                </button>
+              </div>
               <h3>Transactional Outbox</h3>
               <p class="muted">
                 Domain commits enqueue emails, calendar sync and async AI triage in the same DB
                 transaction, drained with <code>FOR UPDATE SKIP LOCKED</code>.
               </p>
               <div class="eng-diagram-box">
-                <div class="eng-flow-row eng-flow-wrap">
-                  <span class="eng-node">Commit</span>
+                <div class="eng-flow-row eng-flow-wrap" id="featOutboxRow">
+                  <span class="eng-node" data-outbox-step="0">Commit</span>
                   <span class="eng-arrow">→</span>
-                  <span class="eng-node">Outbox</span>
+                  <span class="eng-node" data-outbox-step="1">Outbox</span>
                   <span class="eng-arrow">→</span>
-                  <span class="eng-node">Worker</span>
+                  <span class="eng-node" data-outbox-step="2">Worker</span>
                   <span class="eng-arrow">→</span>
-                  <span class="eng-pill eng-pill-success">Email · Calendar · Triage</span>
+                  <span class="eng-pill eng-pill-success" data-outbox-step="3"
+                    >Email · Calendar · Triage</span
+                  >
                 </div>
               </div>
             </article>
@@ -246,26 +258,51 @@
                 Patient-only signup, httpOnly refresh token rotation with reuse detection,
                 memory-only access tokens, and emergency session revocation.
               </p>
-              <div class="eng-diagram-box">
+              <div
+                class="eng-diagram-box"
+                style="flex-direction: column; align-items: stretch; gap: 0.6rem"
+              >
                 <div class="eng-flow-row eng-flow-wrap">
-                  <span class="eng-node">Helmet CSP</span>
-                  <span class="eng-node">Strict CORS</span>
-                  <span class="eng-node">Rate limiting</span>
-                  <span class="eng-node">Zero innerHTML</span>
+                  <button type="button" class="eng-node eng-node-btn active" data-sec-pill="csp">
+                    Helmet CSP
+                  </button>
+                  <button type="button" class="eng-node eng-node-btn" data-sec-pill="cors">
+                    Strict CORS
+                  </button>
+                  <button type="button" class="eng-node eng-node-btn" data-sec-pill="rate">
+                    Rate limiting
+                  </button>
+                  <button type="button" class="eng-node eng-node-btn" data-sec-pill="dom">
+                    Zero innerHTML
+                  </button>
+                </div>
+                <div
+                  id="featSecDetail"
+                  style="font-family: var(--font-mono); font-size: 0.74rem; color: #6ee7b7"
+                >
+                  scriptSrc: ['self'], objectSrc: ['none'], frameAncestors: ['none']
                 </div>
               </div>
             </article>
 
             <!-- Deployment -->
             <article class="eng-card">
-              <span class="eng-eyebrow">DEPLOYMENT</span>
+              <div class="list-card-top">
+                <span class="eng-eyebrow">DEPLOYMENT</span>
+                <button id="featProbeHealthBtn" type="button" class="btn btn-emerald btn-sm">
+                  ▶ Probe /health
+                </button>
+              </div>
               <h3>Cloud Run Ready</h3>
               <p class="muted">
                 Multi-stage non-root Dockerfile, Zod env validation at boot, graceful SIGTERM
                 shutdown, <code>/health</code> &amp; <code>/ready</code> probes, and 30/30 Vitest
                 tests.
               </p>
-              <div class="eng-diagram-box">
+              <div
+                class="eng-diagram-box"
+                style="flex-direction: column; align-items: stretch; gap: 0.5rem"
+              >
                 <div class="eng-flow-row eng-flow-wrap">
                   <span class="eng-node">Boot</span>
                   <span class="eng-arrow">→</span>
@@ -273,6 +310,12 @@
                   <span class="eng-pill eng-pill-success">/ready</span>
                   <span class="eng-arrow">→</span>
                   <span class="eng-node">SIGTERM</span>
+                </div>
+                <div
+                  id="featHealthOut"
+                  style="font-family: var(--font-mono); font-size: 0.72rem; color: #a7f3d0"
+                >
+                  Click "Probe /health" to test the live endpoint.
                 </div>
               </div>
             </article>
@@ -309,5 +352,6 @@
 
     <script type="module" src="/js/navbar.js"></script>
     <script type="module" src="/js/landing.js"></script>
+    <script type="module" src="/js/features.js"></script>
   </body>
 </html>
