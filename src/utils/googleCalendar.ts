@@ -1,43 +1,49 @@
 import { google } from 'googleapis';
-
-const clientId = process.env.GOOGLE_CLIENT_ID || '';
-const clientSecret = process.env.GOOGLE_CLIENT_SECRET || '';
-const redirectUri = process.env.GOOGLE_REDIRECT_URI || 'http://localhost:4000/auth/google/callback';
+import { DateTime } from 'luxon';
+import { env, isGoogleCalendarConfigured } from '../config/env';
+import { decryptSecret, formatDoctorDisplayName } from './crypto';
+import { logger } from './logger';
 
 export function getOAuth2Client() {
-  return new google.auth.OAuth2(clientId, clientSecret, redirectUri);
+  if (!isGoogleCalendarConfigured) {
+    throw new Error('Google Calendar OAuth is not configured');
+  }
+  return new google.auth.OAuth2(
+    env.GOOGLE_CLIENT_ID,
+    env.GOOGLE_CLIENT_SECRET,
+    env.GOOGLE_REDIRECT_URI
+  );
 }
 
-export function generateAuthUrl(): string {
+export function generateAuthUrl(state: string): string {
   const oauth2Client = getOAuth2Client();
   return oauth2Client.generateAuthUrl({
     access_type: 'offline',
+    prompt: 'consent',
     scope: ['https://www.googleapis.com/auth/calendar.events'],
+    state,
   });
 }
 
-export async function createGoogleCalendarEvent(
-  accessToken: string,
-  refreshToken: string | null,
+export async function createGoogleCalendarEventForUser(
+  encryptedAccessToken: string,
+  encryptedRefreshToken: string | null,
   eventData: {
     summary: string;
     description: string;
     startISO: string;
     endISO: string;
-    patientEmail?: string;
-    doctorEmail?: string;
+    timezone: string;
   }
-): Promise<string> {
-  if (!clientId || !accessToken) {
-    // Return mock calendar event ID if tokens not provided
-    console.log(`[GOOGLE CALENDAR API MOCK] Created event "${eventData.summary}" from ${eventData.startISO} to ${eventData.endISO}`);
-    return `gcal-mock-evt-${Date.now()}`;
+): Promise<string | null> {
+  if (!isGoogleCalendarConfigured || !encryptedAccessToken) {
+    return null;
   }
 
   const oauth2Client = getOAuth2Client();
   oauth2Client.setCredentials({
-    access_token: accessToken,
-    refresh_token: refreshToken || undefined,
+    access_token: decryptSecret(encryptedAccessToken),
+    refresh_token: encryptedRefreshToken ? decryptSecret(encryptedRefreshToken) : undefined,
   });
 
   const calendar = google.calendar({ version: 'v3', auth: oauth2Client });
@@ -46,76 +52,83 @@ export async function createGoogleCalendarEvent(
     requestBody: {
       summary: eventData.summary,
       description: eventData.description,
-      start: { dateTime: eventData.startISO },
-      end: { dateTime: eventData.endISO },
-      attendees: [
-        ...(eventData.patientEmail ? [{ email: eventData.patientEmail }] : []),
-        ...(eventData.doctorEmail ? [{ email: eventData.doctorEmail }] : []),
-      ],
+      start: { dateTime: eventData.startISO, timeZone: eventData.timezone },
+      end: { dateTime: eventData.endISO, timeZone: eventData.timezone },
     },
   });
 
-  return res.data.id || `gcal-mock-${Date.now()}`;
+  return res.data.id || null;
 }
 
-export async function updateGoogleCalendarEvent(
-  accessToken: string,
-  refreshToken: string | null,
-  googleEventId: string,
-  eventData: {
-    summary: string;
-    description: string;
-    startISO: string;
-    endISO: string;
-  }
+export async function deleteGoogleCalendarEventForUser(
+  encryptedAccessToken: string,
+  encryptedRefreshToken: string | null,
+  eventId: string
 ): Promise<boolean> {
-  if (!clientId || !accessToken || googleEventId.startsWith('gcal-mock')) {
-    console.log(`[GOOGLE CALENDAR API MOCK] Updated event ${googleEventId} -> "${eventData.summary}"`);
-    return true;
+  if (!isGoogleCalendarConfigured || !encryptedAccessToken || !eventId) {
+    return false;
   }
 
-  const oauth2Client = getOAuth2Client();
-  oauth2Client.setCredentials({
-    access_token: accessToken,
-    refresh_token: refreshToken || undefined,
-  });
+  try {
+    const oauth2Client = getOAuth2Client();
+    oauth2Client.setCredentials({
+      access_token: decryptSecret(encryptedAccessToken),
+      refresh_token: encryptedRefreshToken ? decryptSecret(encryptedRefreshToken) : undefined,
+    });
 
-  const calendar = google.calendar({ version: 'v3', auth: oauth2Client });
-  await calendar.events.patch({
-    calendarId: 'primary',
-    eventId: googleEventId,
-    requestBody: {
-      summary: eventData.summary,
-      description: eventData.description,
-      start: { dateTime: eventData.startISO },
-      end: { dateTime: eventData.endISO },
-    },
-  });
-
-  return true;
+    const calendar = google.calendar({ version: 'v3', auth: oauth2Client });
+    await calendar.events.delete({
+      calendarId: 'primary',
+      eventId,
+    });
+    return true;
+  } catch (err) {
+    logger.warn({ err, eventId }, 'Failed to delete Google Calendar event');
+    return false;
+  }
 }
 
-export async function deleteGoogleCalendarEvent(
-  accessToken: string,
-  refreshToken: string | null,
-  googleEventId: string
-): Promise<boolean> {
-  if (!clientId || !accessToken || googleEventId.startsWith('gcal-mock')) {
-    console.log(`[GOOGLE CALENDAR API MOCK] Deleted event ${googleEventId}`);
-    return true;
-  }
+function escapeIcsText(value: string): string {
+  return value
+    .replace(/\\/g, '\\\\')
+    .replace(/\r?\n/g, '\\n')
+    .replace(/,/g, '\\,')
+    .replace(/;/g, '\\;');
+}
 
-  const oauth2Client = getOAuth2Client();
-  oauth2Client.setCredentials({
-    access_token: accessToken,
-    refresh_token: refreshToken || undefined,
-  });
+/**
+ * Generates a dependency-free RFC 5545 .ics calendar invite download.
+ */
+export function generateAppointmentIcs(params: {
+  appointmentId: string;
+  doctorName: string;
+  patientName: string;
+  specialisation?: string;
+  slotStart: Date;
+  slotEnd: Date;
+}): string {
+  const fmt = (d: Date) => DateTime.fromJSDate(d).toUTC().toFormat("yyyyLLdd'T'HHmmss'Z'");
+  const title = `Appointment with ${formatDoctorDisplayName(params.doctorName)}`;
+  const description = params.specialisation
+    ? `${params.specialisation} consultation booked via PulseCare for ${params.patientName}.`
+    : `Consultation booked via PulseCare for ${params.patientName}.`;
 
-  const calendar = google.calendar({ version: 'v3', auth: oauth2Client });
-  await calendar.events.delete({
-    calendarId: 'primary',
-    eventId: googleEventId,
-  });
-
-  return true;
+  return [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//PulseCare//Clinical Appointment Manager//EN',
+    'CALSCALE:GREGORIAN',
+    'METHOD:PUBLISH',
+    'BEGIN:VEVENT',
+    `UID:${params.appointmentId}@pulsecare.local`,
+    `DTSTAMP:${fmt(new Date())}`,
+    `DTSTART:${fmt(params.slotStart)}`,
+    `DTEND:${fmt(params.slotEnd)}`,
+    `SUMMARY:${escapeIcsText(title)}`,
+    `DESCRIPTION:${escapeIcsText(description)}`,
+    'STATUS:CONFIRMED',
+    'END:VEVENT',
+    'END:VCALENDAR',
+    '',
+  ].join('\r\n');
 }
