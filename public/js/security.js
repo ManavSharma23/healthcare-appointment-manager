@@ -153,22 +153,40 @@ function playSessionTimeline() {
   timelineTimers = [];
   timelineSteps.forEach((s) => s.classList.remove('is-lit'));
 
+  const tl = document.getElementById('secTimeline');
+  if (tl) void tl.offsetWidth;
+
   if (prefersReducedMotion()) {
     timelineSteps.forEach((s) => s.classList.add('is-lit'));
     return;
   }
 
+  if (replaySessionBtn) {
+    replaySessionBtn.disabled = true;
+    replaySessionBtn.textContent = 'Replaying...';
+  }
+
   timelineSteps.forEach((s, idx) => {
     timelineTimers.push(
-      window.setTimeout(() => {
-        s.classList.add('is-lit');
-      }, idx * 240)
+      window.setTimeout(
+        () => {
+          s.classList.add('is-lit');
+          if (idx === timelineSteps.length - 1 && replaySessionBtn) {
+            replaySessionBtn.disabled = false;
+            replaySessionBtn.textContent = 'Replay';
+          }
+        },
+        160 + idx * 260
+      )
     );
   });
 }
 
 if (replaySessionBtn) {
-  replaySessionBtn.addEventListener('click', playSessionTimeline);
+  replaySessionBtn.addEventListener('click', () => {
+    timelineStarted = true;
+    playSessionTimeline();
+  });
 }
 
 const sessionCard = document.getElementById('secSessionCard');

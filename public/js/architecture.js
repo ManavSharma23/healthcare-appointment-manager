@@ -153,6 +153,7 @@ function applyStep(step) {
 
 function runFullRace() {
   resetVisualState();
+  if (board) void board.offsetWidth;
   if (prefersReducedMotion()) {
     applyStep(2);
     applyStep(3);
@@ -166,9 +167,9 @@ function runFullRace() {
     runBtn.textContent = 'Running...';
   }
 
-  applyStep(1);
-  timers.push(window.setTimeout(() => applyStep(2), 950));
-  timers.push(window.setTimeout(() => applyStep(3), 2100));
+  timers.push(window.setTimeout(() => applyStep(1), 60));
+  timers.push(window.setTimeout(() => applyStep(2), 1000));
+  timers.push(window.setTimeout(() => applyStep(3), 2150));
   timers.push(
     window.setTimeout(() => {
       applyStep(4);
@@ -176,7 +177,7 @@ function runFullRace() {
         runBtn.disabled = false;
         runBtn.textContent = '↻ Replay race';
       }
-    }, 3250)
+    }, 3300)
   );
 }
 
