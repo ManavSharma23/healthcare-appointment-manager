@@ -1,28 +1,43 @@
 import { app } from './app';
-import { seedDatabase } from './seed';
-import { expireHeldSlots } from './services/bookingService';
-import { processDueMedicationReminders } from './services/reminderService';
-import { retryFailedNotifications } from './services/notificationService';
+import { env } from './config/env';
+import { prisma } from './db/prisma';
+import { logger } from './utils/logger';
 
-const PORT = process.env.PORT || 4000;
+const server = app.listen(env.PORT, '0.0.0.0', () => {
+  logger.info(
+    {
+      port: env.PORT,
+      env: env.NODE_ENV,
+      demoMode: env.DEMO_MODE,
+      timezone: env.CLINIC_TIMEZONE,
+    },
+    `PulseCare server listening on http://0.0.0.0:${env.PORT}`
+  );
+});
 
-async function startServer() {
-  await seedDatabase();
+let shuttingDown = false;
+async function shutdown(signal: string) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  logger.info({ signal }, 'Graceful shutdown initiated');
 
-  // Background cron intervals (1 min poll)
-  setInterval(async () => {
+  const forceTimer = setTimeout(() => {
+    logger.error('Force exiting after shutdown timeout');
+    process.exit(1);
+  }, 10_000);
+  forceTimer.unref();
+
+  server.close(async () => {
     try {
-      await expireHeldSlots();
-      await processDueMedicationReminders();
-      await retryFailedNotifications();
+      await prisma.$disconnect();
+      logger.info('Database disconnected cleanly');
+      process.exit(0);
     } catch (err) {
-      console.error('[CRON WORKER ERROR]:', err);
+      logger.error({ err }, 'Error disconnecting database during shutdown');
+      process.exit(1);
     }
-  }, 60 * 1000);
-
-  app.listen(PORT, () => {
-    console.log(`Server listening on http://localhost:${PORT}`);
   });
 }
 
-startServer();
+process.on('SIGTERM', () => shutdown('SIGTERM'));
+process.on('SIGINT', () => shutdown('SIGINT'));

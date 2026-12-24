@@ -1,6 +1,17 @@
-import express from 'express';
+import path from 'node:path';
+import express, { Request, Response, NextFunction } from 'express';
 import cors from 'cors';
-import dotenv from 'dotenv';
+import helmet from 'helmet';
+import compression from 'compression';
+import cookieParser from 'cookie-parser';
+import pinoHttp from 'pino-http';
+import { Prisma } from '@prisma/client';
+import { ZodError } from 'zod';
+import { env, isProduction, isTestEnv } from './config/env';
+import { logger } from './utils/logger';
+import { AppError } from './utils/errors';
+import { requestIdMiddleware, RequestWithId } from './middleware/requestId';
+import { globalRateLimiter } from './middleware/rateLimit';
 import authRoutes from './routes/authRoutes';
 import adminRoutes from './routes/adminRoutes';
 import patientRoutes from './routes/patientRoutes';
@@ -8,15 +19,78 @@ import doctorRoutes from './routes/doctorRoutes';
 import internalRoutes from './routes/internalRoutes';
 import superAdminRoutes from './routes/superAdminRoutes';
 
-dotenv.config();
-
 export const app = express();
 
-app.use(cors());
-app.use(express.json());
-app.use(express.static('public'));
+app.set('trust proxy', env.TRUST_PROXY);
+app.disable('x-powered-by');
 
-// Routes
+app.use(requestIdMiddleware);
+
+if (!isTestEnv) {
+  app.use(
+    pinoHttp({
+      logger,
+      genReqId: (req) => (req as RequestWithId).requestId || 'unknown',
+      autoLogging: {
+        ignore: (req) => req.url === '/health' || req.url === '/ready',
+      },
+    })
+  );
+}
+
+app.use(
+  helmet({
+    contentSecurityPolicy: {
+      directives: {
+        defaultSrc: ["'self'"],
+        scriptSrc: ["'self'"],
+        styleSrc: ["'self'", "'unsafe-inline'"],
+        imgSrc: ["'self'", 'data:'],
+        fontSrc: ["'self'", 'data:'],
+        connectSrc: ["'self'"],
+        objectSrc: ["'none'"],
+        baseUri: ["'self'"],
+        frameAncestors: ["'none'"],
+      },
+    },
+    crossOriginEmbedderPolicy: false,
+  })
+);
+
+app.use(
+  cors({
+    origin: (origin, callback) => {
+      // Allow same-origin / curl / server-to-server requests with no Origin header
+      if (!origin || env.CORS_ORIGINS.includes(origin)) {
+        return callback(null, true);
+      }
+      return callback(new AppError('Origin not allowed by CORS policy', 403, 'CORS_DENIED'));
+    },
+    credentials: true,
+    methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'X-Request-Id'],
+  })
+);
+
+app.use(compression());
+app.use(express.json({ limit: '100kb' }));
+app.use(cookieParser());
+app.use(globalRateLimiter);
+
+const publicDir = path.join(process.cwd(), 'public');
+app.use(
+  express.static(publicDir, {
+    maxAge: isProduction ? '7d' : 0,
+    etag: true,
+    setHeaders: (res, filePath) => {
+      if (filePath.endsWith('.html')) {
+        res.setHeader('Cache-Control', 'no-cache');
+      }
+    },
+  })
+);
+
+// App routes
 app.use('/', internalRoutes);
 app.use('/auth', authRoutes);
 app.use('/admin', adminRoutes);
@@ -24,9 +98,57 @@ app.use('/patients', patientRoutes);
 app.use('/doctors', doctorRoutes);
 app.use('/superadmin', superAdminRoutes);
 
-// Global Error Handler
-app.use((err: any, req: express.Request, res: express.Response, next: express.NextFunction) => {
-  console.error('[UNHANDLED ERROR]:', err);
-  res.status(500).json({ error: err.message || 'Internal Server Error' });
+// 404 handler for unknown API routes
+app.use((req: Request, res: Response, next: NextFunction) => {
+  if (req.path.startsWith('/auth') || req.path.startsWith('/patients') || req.path.startsWith('/doctors') || req.path.startsWith('/admin') || req.path.startsWith('/superadmin') || req.path.startsWith('/internal')) {
+    return res.status(404).json({ error: 'Route not found' });
+  }
+  next();
 });
 
+// Serve app.html for /app path
+app.get('/app', (_req: Request, res: Response) => {
+  return res.sendFile(path.join(publicDir, 'app.html'));
+});
+
+// Global error handler — never leaks stack traces or raw internals in production
+app.use((err: unknown, req: RequestWithId, res: Response, _next: NextFunction) => {
+  const requestId = req.requestId;
+
+  if (err instanceof AppError) {
+    return res.status(err.statusCode).json({
+      error: err.message,
+      code: err.code,
+      ...(err.details ? { details: err.details } : {}),
+      requestId,
+    });
+  }
+
+  if (err instanceof ZodError) {
+    return res.status(400).json({
+      error: 'Validation failed',
+      details: err.issues.map((i) => ({ field: i.path.join('.'), message: i.message })),
+      requestId,
+    });
+  }
+
+  if (err instanceof Prisma.PrismaClientKnownRequestError) {
+    if (err.code === 'P2002') {
+      return res.status(409).json({ error: 'Resource already exists', code: 'CONFLICT', requestId });
+    }
+    if (err.code === 'P2025') {
+      return res.status(404).json({ error: 'Resource not found', code: 'NOT_FOUND', requestId });
+    }
+  }
+
+  if (err && typeof err === 'object' && 'type' in err && (err as { type?: string }).type === 'entity.parse.failed') {
+    return res.status(400).json({ error: 'Malformed JSON body', requestId });
+  }
+
+  logger.error({ err, requestId, path: req.path, method: req.method }, 'Unhandled server error');
+
+  return res.status(500).json({
+    error: isProduction ? 'An unexpected error occurred' : err instanceof Error ? err.message : 'Internal Server Error',
+    requestId,
+  });
+});
