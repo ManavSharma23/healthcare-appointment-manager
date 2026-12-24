@@ -329,12 +329,12 @@ export function setButtonLoading(btn, isLoading, loadingText = 'Working...') {
   }
 }
 
-export function setFieldError(inputEl, errorEl, message) {
+export function setFieldError(inputEl, errorEl, message, fixHint = '') {
   if (message) {
     inputEl?.classList.add('input-invalid');
     inputEl?.setAttribute('aria-invalid', 'true');
     if (errorEl) {
-      errorEl.textContent = message;
+      errorEl.textContent = fixHint ? `${message} — Fix: ${fixHint}` : message;
       errorEl.classList.remove('hidden');
     }
   } else {
@@ -345,6 +345,49 @@ export function setFieldError(inputEl, errorEl, message) {
       errorEl.classList.add('hidden');
     }
   }
+}
+
+/**
+ * Explain why a button is disabled (title + optional sibling .disabled-reason).
+ */
+export function setButtonDisabledReason(btn, isDisabled, reason = '') {
+  if (!btn) return;
+  btn.disabled = Boolean(isDisabled);
+  if (isDisabled && reason) {
+    btn.title = reason;
+    btn.setAttribute('aria-description', reason);
+  } else {
+    btn.removeAttribute('title');
+    btn.removeAttribute('aria-description');
+  }
+  const hint = btn.parentElement?.querySelector('.disabled-reason');
+  if (hint) {
+    hint.textContent = isDisabled ? reason : '';
+    hint.classList.toggle('hidden', !isDisabled || !reason);
+  }
+}
+
+/**
+ * Teaching Empty State: explains why it's empty and provides the next action.
+ */
+export function createTeachingEmptyState({ title, body, actionLabel, onAction }) {
+  const box = document.createElement('div');
+  box.className = 'empty-state-teach';
+  const strong = document.createElement('strong');
+  strong.textContent = title;
+  const p = document.createElement('p');
+  p.className = 'muted';
+  p.textContent = body;
+  box.append(strong, p);
+  if (actionLabel && typeof onAction === 'function') {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'btn btn-secondary btn-sm';
+    btn.textContent = actionLabel;
+    btn.addEventListener('click', onAction);
+    box.appendChild(btn);
+  }
+  return box;
 }
 
 export function applyTheme(theme) {

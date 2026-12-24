@@ -23,6 +23,7 @@ import { renderSuperAdminDashboard } from './views/superadmin.js';
 
 let publicConfig = null;
 let currentTab = null;
+const tabScrollPositions = new Map();
 let latestPatientCounts = { upcomingCount: 0, prescriptions: [] };
 let latestDoctorMeta = null;
 let latestAdminMeta = null;
@@ -227,8 +228,13 @@ async function openNotificationsDrawer() {
 }
 
 async function activateTab(tabId, options = {}) {
+  if (currentTab) {
+    tabScrollPositions.set(currentTab, window.scrollY || document.documentElement.scrollTop || 0);
+  }
   currentTab = tabId;
   toggleMobileSidebar(false);
+  const progressBar = document.getElementById('workspaceProgressBar');
+  if (progressBar) progressBar.classList.remove('hidden');
   document.querySelectorAll('#navLinks button').forEach((btn) => {
     const active = btn.dataset.tab === tabId;
     btn.classList.toggle('active', active);
@@ -292,6 +298,12 @@ async function activateTab(tabId, options = {}) {
     targets.forEach((node, idx) => {
       node.style.setProperty('--stagger-i', String(Math.min(idx, 10)));
     });
+  }
+
+  if (progressBar) progressBar.classList.add('hidden');
+  const savedY = tabScrollPositions.get(tabId);
+  if (typeof savedY === 'number' && savedY > 0) {
+    window.requestAnimationFrame(() => window.scrollTo({ top: savedY, behavior: 'instant' }));
   }
 }
 

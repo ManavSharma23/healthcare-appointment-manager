@@ -1,139 +1,258 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Workspace — PulseCare</title>
-  <meta name="description" content="PulseCare clinical appointment and operations workspace.">
-  <meta name="theme-color" content="#072925">
-  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
-  <link rel="manifest" href="/manifest.webmanifest">
-  <link rel="stylesheet" href="/styles.css">
-</head>
-<body>
-  <a href="#workspaceRoot" class="skip-link">Skip to main workspace</a>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Workspace — PulseCare</title>
+    <meta name="description" content="PulseCare clinical appointment and operations workspace." />
+    <meta name="theme-color" content="#072925" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <a href="#workspaceRoot" class="skip-link">Skip to main workspace</a>
 
-  <!-- Authentication Screen (shown when DEMO_MODE is false or after sign out) -->
-  <div id="authView" class="auth-wrap hidden">
-    <div class="card auth-card stack-md">
-      <div class="list-card-top">
-        <a href="/" class="brand">
-          <img src="/favicon.svg" alt="PulseCare logo" width="28" height="28">
-          <span>PulseCare</span>
-        </a>
-        <button id="themeToggleBtn" type="button" class="btn btn-secondary btn-sm">Dark mode</button>
-      </div>
-
-      <p class="disclaimer-box">
-        <strong>Demo environment only:</strong> Do not enter real patient names, contact details, or medical records.
-      </p>
-
-      <div class="tab-bar" role="tablist" aria-label="Authentication mode">
-        <button id="tabLogin" type="button" role="tab" aria-selected="true" aria-controls="loginForm" class="tab-btn active">Sign in</button>
-        <button id="tabRegister" type="button" role="tab" aria-selected="false" aria-controls="registerForm" class="tab-btn">Create patient account</button>
-      </div>
-
-      <form id="loginForm" role="tabpanel" aria-labelledby="tabLogin" class="stack-sm">
-        <label class="stack-xs">
-          <span class="label">Email</span>
-          <input id="loginEmail" type="email" class="input" required autocomplete="email" placeholder="you@clinic.com">
-        </label>
-        <label class="stack-xs">
-          <span class="label">Password</span>
-          <input id="loginPassword" type="password" class="input" required autocomplete="current-password" placeholder="Enter your password">
-        </label>
-        <button type="submit" class="btn btn-primary">Sign in</button>
-      </form>
-
-      <form id="registerForm" role="tabpanel" aria-labelledby="tabRegister" class="stack-sm hidden">
-        <label class="stack-xs">
-          <span class="label">Full name</span>
-          <input id="regName" type="text" class="input" required minlength="2" maxlength="120" autocomplete="name" placeholder="Alex Rivera">
-        </label>
-        <label class="stack-xs">
-          <span class="label">Email</span>
-          <input id="regEmail" type="email" class="input" required autocomplete="email" placeholder="alex@example.com">
-        </label>
-        <label class="stack-xs">
-          <span class="label">Password (min 10 chars, letter + number)</span>
-          <input id="regPassword" type="password" class="input" required minlength="10" maxlength="72" autocomplete="new-password" placeholder="Create a strong password">
-        </label>
-        <button type="submit" class="btn btn-primary">Create account</button>
-      </form>
-
-      <div id="demoAccountsHint" class="stack-xs hidden"></div>
-    </div>
-  </div>
-
-  <!-- Authenticated Application Shell -->
-  <div id="appShell" class="app-shell hidden">
-    <aside id="sidebar" class="sidebar" aria-label="Workspace navigation">
-      <div class="sidebar-top">
-        <div class="sidebar-brand list-card-top">
-          <a href="/" class="brand brand-sidebar">
-            <img src="/favicon.svg" alt="PulseCare logo" width="32" height="32">
+    <!-- Authentication Screen (shown when DEMO_MODE is false or after sign out) -->
+    <div id="authView" class="auth-wrap hidden">
+      <div class="card auth-card stack-md">
+        <div class="list-card-top">
+          <a href="/" class="brand">
+            <img src="/favicon.svg" alt="PulseCare logo" width="28" height="28" />
             <span>PulseCare</span>
           </a>
-          <div class="btn-group">
-            <button id="notifBellBtn" type="button" class="bell-btn hidden" aria-label="Notifications">
-              <span>Inbox</span>
-              <span id="notifBellCount" class="bell-count hidden">0</span>
-            </button>
-            <button id="shortcutsBtn" type="button" class="bell-btn" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)">?</button>
-            <button id="collapseSidebarBtn" type="button" class="bell-btn" aria-label="Collapse sidebar" title="Collapse sidebar">⇄</button>
-          </div>
+          <button id="themeToggleBtn" type="button" class="btn btn-secondary btn-sm">
+            Dark mode
+          </button>
         </div>
-        <nav id="navLinks" class="sidebar-nav" aria-label="Role sections"></nav>
-        <div id="sidebarExtras" class="sidebar-extras"></div>
-      </div>
 
-      <div class="sidebar-footer">
-        <div id="demoRoleSwitcher" class="role-switcher hidden" role="group" aria-label="Switch demo role">
-          <span class="sidebar-section-label">Instant demo switcher</span>
-          <div class="role-pills">
-            <button type="button" class="role-pill" data-demo-role="patient">Patient</button>
-            <button type="button" class="role-pill" data-demo-role="doctor">Doctor</button>
-            <button type="button" class="role-pill" data-demo-role="admin">Admin</button>
-          </div>
-        </div>
-        <div class="sidebar-utility-grid" role="group" aria-label="Workspace utilities">
-          <button id="takeTourBtn" type="button" class="sidebar-util-btn">Tour</button>
-          <button id="cmdKBtn" type="button" class="sidebar-util-btn">Search <span class="kbd-hint">⌘K</span></button>
-          <button id="activityLogBtn" type="button" class="sidebar-util-btn">Activity</button>
-          <button id="themeToggleAppBtn" type="button" class="sidebar-util-btn">Dark mode</button>
-        </div>
-        <div class="sidebar-user-row">
-          <span id="currentUserAvatar" class="avatar-circle avatar-mint" aria-hidden="true">JD</span>
-          <div class="user-summary">
-            <strong id="currentUserName">User</strong>
-            <span id="currentUserMeta" class="sidebar-user-email"></span>
-          </div>
-          <button id="logoutBtn" type="button" class="sidebar-signout-btn" title="Sign out or switch account" aria-label="Sign out or switch account">Sign out</button>
-        </div>
-      </div>
-    </aside>
+        <p class="disclaimer-box">
+          <strong>Demo environment only:</strong> Do not enter real patient names, contact details,
+          or medical records.
+        </p>
 
-    <div class="app-main">
-      <div id="offlineBanner" class="offline-banner hidden" role="alert">
-        You are offline — requests will resume once your connection returns.
+        <div class="tab-bar" role="tablist" aria-label="Authentication mode">
+          <button
+            id="tabLogin"
+            type="button"
+            role="tab"
+            aria-selected="true"
+            aria-controls="loginForm"
+            class="tab-btn active"
+          >
+            Sign in
+          </button>
+          <button
+            id="tabRegister"
+            type="button"
+            role="tab"
+            aria-selected="false"
+            aria-controls="registerForm"
+            class="tab-btn"
+          >
+            Create patient account
+          </button>
+        </div>
+
+        <form id="loginForm" role="tabpanel" aria-labelledby="tabLogin" class="stack-sm">
+          <label class="stack-xs">
+            <span class="label">Email</span>
+            <input
+              id="loginEmail"
+              type="email"
+              class="input"
+              required
+              autocomplete="email"
+              placeholder="you@clinic.com"
+            />
+          </label>
+          <label class="stack-xs">
+            <span class="label">Password</span>
+            <input
+              id="loginPassword"
+              type="password"
+              class="input"
+              required
+              autocomplete="current-password"
+              placeholder="Enter your password"
+            />
+          </label>
+          <button type="submit" class="btn btn-primary">Sign in</button>
+        </form>
+
+        <form
+          id="registerForm"
+          role="tabpanel"
+          aria-labelledby="tabRegister"
+          class="stack-sm hidden"
+        >
+          <label class="stack-xs">
+            <span class="label">Full name</span>
+            <input
+              id="regName"
+              type="text"
+              class="input"
+              required
+              minlength="2"
+              maxlength="120"
+              autocomplete="name"
+              placeholder="Alex Rivera"
+            />
+          </label>
+          <label class="stack-xs">
+            <span class="label">Email</span>
+            <input
+              id="regEmail"
+              type="email"
+              class="input"
+              required
+              autocomplete="email"
+              placeholder="alex@example.com"
+            />
+          </label>
+          <label class="stack-xs">
+            <span class="label">Password (min 10 chars, letter + number)</span>
+            <input
+              id="regPassword"
+              type="password"
+              class="input"
+              required
+              minlength="10"
+              maxlength="72"
+              autocomplete="new-password"
+              placeholder="Create a strong password"
+            />
+          </label>
+          <button type="submit" class="btn btn-primary">Create account</button>
+        </form>
+
+        <div id="demoAccountsHint" class="stack-xs hidden"></div>
       </div>
-      <div id="announcementBanner" class="announcement-banner hidden" role="status"></div>
-      <div id="demoBanner" class="demo-banner hidden" role="note">
-        Demo Environment — Portfolio showcase only; do not enter real personal health information.
-      </div>
-      <div class="mobile-topbar mobile-only">
-        <button id="menuToggleBtn" type="button" class="btn btn-secondary btn-sm" aria-label="Toggle navigation menu" aria-expanded="false" aria-controls="sidebar">Menu</button>
-        <span class="mobile-brand-text">PulseCare</span>
-      </div>
-      <main id="workspaceRoot" class="workspace-content" tabindex="-1"></main>
     </div>
-    <nav id="mobileBottomNav" class="mobile-bottom-nav" aria-label="Quick navigation"></nav>
-  </div>
 
-  <noscript>
-    <div style="padding:2rem;text-align:center;">JavaScript is required to use the PulseCare workspace.</div>
-  </noscript>
+    <!-- Authenticated Application Shell -->
+    <div id="appShell" class="app-shell hidden">
+      <aside id="sidebar" class="sidebar" aria-label="Workspace navigation">
+        <div class="sidebar-top">
+          <div class="sidebar-brand list-card-top">
+            <a href="/" class="brand brand-sidebar">
+              <img src="/favicon.svg" alt="PulseCare logo" width="32" height="32" />
+              <span>PulseCare</span>
+            </a>
+            <div class="btn-group">
+              <button
+                id="notifBellBtn"
+                type="button"
+                class="bell-btn hidden"
+                aria-label="Notifications"
+              >
+                <span>Inbox</span>
+                <span id="notifBellCount" class="bell-count hidden">0</span>
+              </button>
+              <button
+                id="shortcutsBtn"
+                type="button"
+                class="bell-btn"
+                aria-label="Keyboard shortcuts"
+                title="Keyboard shortcuts (?)"
+              >
+                ?
+              </button>
+              <button
+                id="collapseSidebarBtn"
+                type="button"
+                class="bell-btn"
+                aria-label="Collapse sidebar"
+                title="Collapse sidebar"
+              >
+                ⇄
+              </button>
+            </div>
+          </div>
+          <nav id="navLinks" class="sidebar-nav" aria-label="Role sections"></nav>
+          <div id="sidebarExtras" class="sidebar-extras"></div>
+        </div>
 
-  <script type="module" src="/js/main.js"></script>
-</body>
+        <div class="sidebar-footer">
+          <div
+            id="demoRoleSwitcher"
+            class="role-switcher hidden"
+            role="group"
+            aria-label="Switch demo role"
+          >
+            <span class="sidebar-section-label">Instant demo switcher</span>
+            <div class="role-pills">
+              <button type="button" class="role-pill" data-demo-role="patient">Patient</button>
+              <button type="button" class="role-pill" data-demo-role="doctor">Doctor</button>
+              <button type="button" class="role-pill" data-demo-role="admin">Admin</button>
+            </div>
+          </div>
+          <div class="sidebar-utility-grid" role="group" aria-label="Workspace utilities">
+            <button id="takeTourBtn" type="button" class="sidebar-util-btn">Tour</button>
+            <button id="cmdKBtn" type="button" class="sidebar-util-btn">
+              Search <span class="kbd-hint">⌘K</span>
+            </button>
+            <button id="activityLogBtn" type="button" class="sidebar-util-btn">Activity</button>
+            <button id="themeToggleAppBtn" type="button" class="sidebar-util-btn">Dark mode</button>
+          </div>
+          <div class="sidebar-user-row">
+            <span id="currentUserAvatar" class="avatar-circle avatar-mint" aria-hidden="true"
+              >JD</span
+            >
+            <div class="user-summary">
+              <strong id="currentUserName">User</strong>
+              <span id="currentUserMeta" class="sidebar-user-email"></span>
+            </div>
+            <button
+              id="logoutBtn"
+              type="button"
+              class="sidebar-signout-btn"
+              title="Sign out or switch account"
+              aria-label="Sign out or switch account"
+            >
+              Sign out
+            </button>
+          </div>
+        </div>
+      </aside>
+
+      <div class="app-main">
+        <div
+          id="workspaceProgressBar"
+          class="workspace-progress-bar hidden"
+          aria-hidden="true"
+        ></div>
+        <div id="offlineBanner" class="offline-banner hidden" role="alert">
+          You are offline — requests will resume once your connection returns.
+        </div>
+        <div id="announcementBanner" class="announcement-banner hidden" role="status"></div>
+        <div id="demoBanner" class="demo-banner hidden" role="note">
+          Demo Environment — Portfolio showcase only; do not enter real personal health information.
+        </div>
+        <div class="mobile-topbar mobile-only">
+          <button
+            id="menuToggleBtn"
+            type="button"
+            class="btn btn-secondary btn-sm"
+            aria-label="Toggle navigation menu"
+            aria-expanded="false"
+            aria-controls="sidebar"
+          >
+            Menu
+          </button>
+          <span class="mobile-brand-text">PulseCare</span>
+        </div>
+        <main id="workspaceRoot" class="workspace-content" tabindex="-1"></main>
+      </div>
+      <nav id="mobileBottomNav" class="mobile-bottom-nav" aria-label="Quick navigation"></nav>
+    </div>
+
+    <noscript>
+      <div style="padding: 2rem; text-align: center">
+        JavaScript is required to use the PulseCare workspace.
+      </div>
+    </noscript>
+
+    <script type="module" src="/js/main.js"></script>
+  </body>
 </html>

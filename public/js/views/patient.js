@@ -1099,7 +1099,9 @@ export async function renderPatientDashboard(container, publicConfig, user, acti
       btn.className = `slot-btn ${pendingSlot?.slot_start === s.slot_start ? 'selected' : ''}`;
       btn.disabled = !s.available;
       btn.textContent = s.local_time;
-      btn.title = `${s.local_time} (${s.timezone})`;
+      btn.title = s.available
+        ? `${s.local_time} (${s.timezone})`
+        : `${s.local_time} unavailable: ${s.reason || 'Already held or outside working hours'}`;
       btn.addEventListener('click', () => {
         pendingSlot = s;
         renderSlots();
@@ -1126,6 +1128,7 @@ export async function renderPatientDashboard(container, publicConfig, user, acti
       contBtn.type = 'button';
       contBtn.className = 'btn btn-primary';
       contBtn.disabled = !pendingSlot;
+      contBtn.title = pendingSlot ? '' : 'Pick an available time slot above to unlock this step';
       contBtn.textContent = 'Continue to symptoms →';
       contBtn.addEventListener('click', async () => {
         if (!pendingSlot) return;
