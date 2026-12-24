@@ -1,134 +1,157 @@
-import { Request, Response } from 'express';
+import { Response } from 'express';
+import { Prisma } from '@prisma/client';
+import { DateTime } from 'luxon';
 import { prisma } from '../db/prisma';
+import { env } from '../config/env';
+import { timingSafeEqualStr } from '../utils/crypto';
+import { generateSuperAdminToken } from '../utils/auth';
+import { buildCsv } from '../utils/csv';
 import { logAuditEvent } from '../utils/auditLogger';
+import { AuthenticatedRequest } from '../middleware/authMiddleware';
+import { getSystemConfig as readDbConfig, updateSystemConfigInDb } from '../services/configService';
+import { expireHeldSlots } from '../services/bookingService';
 
-let systemConfig = {
-  hold_ttl_minutes: 5,
-  default_slot_duration_min: 30,
-  max_retry_attempts: 3,
-  system_maintenance_mode: false,
-};
+export async function verifySuperAdminKey(req: AuthenticatedRequest, res: Response) {
+  const { key } = req.body as { key: string };
 
-export async function verifySuperAdminKey(req: Request, res: Response) {
-  const { key } = req.body;
-  const expectedKey = process.env.SUPERADMIN_ACCESS_KEY || 'superadmin123';
-
-  if (!key || key !== expectedKey) {
-    return res.status(401).json({ error: 'Invalid Super Admin key or passcode' });
+  if (!timingSafeEqualStr(key, env.SUPERADMIN_ACCESS_KEY)) {
+    await logAuditEvent(
+      'admin',
+      req.user?.email,
+      'SUPERADMIN_UNLOCK_FAILED',
+      'Invalid Super Admin access key attempt',
+      { actorId: req.user?.userId, ipAddress: req.ip }
+    );
+    return res.status(401).json({ error: 'Invalid Super Admin access key' });
   }
 
-  await logAuditEvent('superadmin', 'Developer/SuperAdmin', 'SUPERADMIN_UNLOCKED', 'Elevated Super Admin access session initiated');
+  const superAdminToken = generateSuperAdminToken({
+    userId: req.user!.userId,
+    email: req.user!.email,
+  });
+
+  await logAuditEvent(
+    'superadmin',
+    req.user?.email,
+    'SUPERADMIN_UNLOCKED',
+    'Elevated Super Admin JWT session issued (15 minutes)',
+    { actorId: req.user?.userId, ipAddress: req.ip }
+  );
 
   return res.json({
     success: true,
-    message: 'Super Admin access granted. Elevated session active for 15 minutes.',
+    superAdminToken,
+    message: 'Super Admin access granted for 15 minutes.',
     expiresInSeconds: 900,
   });
 }
 
-export async function purgeExpiredHolds(req: Request, res: Response) {
-  const now = new Date();
-
-  // Find all held appointments that are past expiry
-  const expiredHolds = await prisma.appointment.findMany({
-    where: {
-      status: 'held',
-      expires_at: { lt: now },
-    },
-  });
-
-  const count = expiredHolds.length;
-
-  if (count > 0) {
-    const ids = expiredHolds.map(h => h.id);
-    await prisma.appointment.deleteMany({
-      where: { id: { in: ids } },
-    });
-  }
+export async function purgeExpiredHolds(req: AuthenticatedRequest, res: Response) {
+  const result = await expireHeldSlots();
+  const total = result.cancelled + result.deleted;
 
   await logAuditEvent(
     'superadmin',
-    'Developer/SuperAdmin',
+    req.user?.email,
     'EXPIRED_HOLDS_PURGED',
-    `Database Cleanup: Successfully purged ${count} abandoned/expired slot hold(s) with no patient investment.`
+    `Cleaned up ${total} expired hold(s) (${result.cancelled} soft-cancelled preserving clinical forms, ${result.deleted} empty holds removed).`,
+    { actorId: req.user?.userId, ipAddress: req.ip }
   );
 
   return res.json({
-    message: `Database Cleanup Complete: ${count} expired hold(s) purged.`,
-    purgedCount: count,
+    message: `Cleanup complete: ${result.cancelled} soft-cancelled, ${result.deleted} empty hold(s) removed.`,
+    purgedCount: total,
+    ...result,
   });
 }
 
-export async function getAuditLogs(req: Request, res: Response) {
-  const { query, action, role, startDate, endDate, sort = 'desc', page = '1', limit = '15', exportFormat } = req.query;
+export async function getAuditLogs(req: AuthenticatedRequest, res: Response) {
+  const q = ((req as unknown as { validatedQuery?: Record<string, unknown> }).validatedQuery ||
+    req.query) as {
+    query?: string;
+    action?: string;
+    role?: string;
+    startDate?: string;
+    endDate?: string;
+    sort?: 'asc' | 'desc';
+    page?: number;
+    limit?: number;
+    exportFormat?: 'csv';
+  };
 
-  const where: any = {};
-  if (action && typeof action === 'string') {
-    where.action = { contains: action };
+  const where: Prisma.AuditLogWhereInput = {};
+  if (q.action) {
+    where.action = { contains: q.action, mode: 'insensitive' };
   }
-  if (role && typeof role === 'string') {
-    where.actor_role = role;
+  if (q.role) {
+    where.actor_role = q.role;
   }
-  if (startDate && typeof startDate === 'string') {
-    where.created_at = { ...where.created_at, gte: new Date(`${startDate}T00:00:00.000Z`) };
+  if (q.startDate || q.endDate) {
+    where.created_at = {};
+    if (q.startDate) where.created_at.gte = new Date(`${q.startDate}T00:00:00.000Z`);
+    if (q.endDate) where.created_at.lte = new Date(`${q.endDate}T23:59:59.999Z`);
   }
-  if (endDate && typeof endDate === 'string') {
-    where.created_at = { ...where.created_at, lte: new Date(`${endDate}T23:59:59.999Z`) };
-  }
-  if (query && typeof query === 'string') {
+  if (q.query) {
     where.OR = [
-      { details: { contains: query } },
-      { action: { contains: query } },
-      { actor_name: { contains: query } },
+      { details: { contains: q.query, mode: 'insensitive' } },
+      { action: { contains: q.query, mode: 'insensitive' } },
+      { actor_name: { contains: q.query, mode: 'insensitive' } },
     ];
   }
 
-  const sortOrder = sort === 'asc' ? 'asc' : 'desc';
+  const sortOrder = q.sort === 'asc' ? 'asc' : 'desc';
 
-  // Handle CSV export for compliance reporting
-  if (exportFormat === 'csv') {
+  if (q.exportFormat === 'csv') {
     const allLogs = await prisma.auditLog.findMany({
       where,
       orderBy: { created_at: sortOrder },
+      take: 5000,
     });
 
-    const csvRows = [
-      'ID,Timestamp,Actor Role,Actor Name,Action,Details',
-      ...allLogs.map(l => 
-        `"${l.id}","${l.created_at.toISOString()}","${l.actor_role}","${l.actor_name || ''}","${l.action}","${(l.details || '').replace(/"/g, '""')}"`
-      )
-    ];
+    const csv = buildCsv(
+      ['ID', 'Timestamp', 'Actor Role', 'Actor Name', 'Action', 'IP Address', 'Details'],
+      allLogs.map((l) => [
+        l.id,
+        l.created_at.toISOString(),
+        l.actor_role,
+        l.actor_name || '',
+        l.action,
+        l.ip_address || '',
+        l.details,
+      ])
+    );
 
-    res.setHeader('Content-Type', 'text/csv');
-    res.setHeader('Content-Disposition', `attachment; filename="audit_log_export_${allLogs.length}_entries_${Date.now()}.csv"`);
-    return res.status(200).send(csvRows.join('\n'));
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="pulsecare-audit-logs-${Date.now()}.csv"`
+    );
+    return res.status(200).send(csv);
   }
 
-  const p = Math.max(1, parseInt(String(page)));
-  const l = Math.max(1, Math.min(100, parseInt(String(limit))));
+  const page = Math.max(1, Number(q.page) || 1);
+  const limit = Math.max(1, Math.min(100, Number(q.limit) || 15));
 
-  const total = await prisma.auditLog.count({ where });
-  const logs = await prisma.auditLog.findMany({
-    where,
-    orderBy: { created_at: sortOrder },
-    skip: (p - 1) * l,
-    take: l,
-  });
+  const [total, logs] = await Promise.all([
+    prisma.auditLog.count({ where }),
+    prisma.auditLog.findMany({
+      where,
+      orderBy: { created_at: sortOrder },
+      skip: (page - 1) * limit,
+      take: limit,
+    }),
+  ]);
 
   return res.json({
     logs,
-    pagination: {
-      total,
-      page: p,
-      limit: l,
-      totalPages: Math.ceil(total / l) || 1,
-    },
+    pagination: { total, page, limit, totalPages: Math.max(1, Math.ceil(total / limit)) },
   });
 }
 
-export async function getSystemOverview(req: Request, res: Response) {
+export async function getSystemOverview(_req: AuthenticatedRequest, res: Response) {
   const now = new Date();
-  const sevenDaysAgo = new Date(now.getTime() - 6 * 24 * 60 * 60 * 1000);
+  const tz = env.CLINIC_TIMEZONE;
+  const sevenDaysAgo = DateTime.now().setZone(tz).minus({ days: 6 }).startOf('day').toUTC().toJSDate();
 
   const [
     totalDoctors,
@@ -137,80 +160,95 @@ export async function getSystemOverview(req: Request, res: Response) {
     expiredHolds,
     pendingNotifications,
     failedNotifications,
+    deadNotifications,
+    outboxPending,
     confirmedAppointments,
+    completedAppointments,
+    cancelledAppointments,
     totalAppointments,
     recentAppointments,
   ] = await Promise.all([
-    prisma.user.count({ where: { role: 'doctor' } }),
-    prisma.user.count({ where: { role: 'doctor', doctor_profile: { is_active: true } } }),
-    prisma.appointment.count({ where: { status: 'held' } }),
+    prisma.user.count({ where: { role: 'doctor', deleted_at: null } }),
+    prisma.doctorProfile.count({ where: { is_active: true, user: { deleted_at: null } } }),
+    prisma.appointment.count({ where: { status: 'held', expires_at: { gt: now } } }),
     prisma.appointment.count({ where: { status: 'held', expires_at: { lt: now } } }),
     prisma.notification.count({ where: { status: 'pending' } }),
     prisma.notification.count({ where: { status: 'failed' } }),
+    prisma.notification.count({ where: { status: 'dead' } }),
+    prisma.outboxEvent.count({ where: { status: { in: ['pending', 'failed'] } } }),
     prisma.appointment.count({ where: { status: 'confirmed' } }),
-    prisma.appointment.count(),
+    prisma.appointment.count({ where: { status: 'completed' } }),
+    prisma.appointment.count({ where: { status: 'cancelled' } }),
+    prisma.appointment.count({ where: { deleted_at: null } }),
     prisma.appointment.findMany({
-      where: { slot_start: { gte: sevenDaysAgo } },
+      where: { slot_start: { gte: sevenDaysAgo }, deleted_at: null },
       select: { slot_start: true },
     }),
   ]);
 
-  const chartValues = Array.from({ length: 7 }, (_, index) => {
-    const bucketStart = new Date(now);
-    bucketStart.setHours(0, 0, 0, 0);
-    bucketStart.setDate(bucketStart.getDate() - (6 - index));
-    const bucketEnd = new Date(bucketStart);
-    bucketEnd.setDate(bucketEnd.getDate() + 1);
+  const chartLabels: string[] = [];
+  const chartValues: number[] = [];
+  for (let i = 6; i >= 0; i--) {
+    const day = DateTime.now().setZone(tz).minus({ days: i });
+    const start = day.startOf('day').toUTC().toJSDate();
+    const end = day.endOf('day').toUTC().toJSDate();
+    chartLabels.push(day.toFormat('ccc'));
+    chartValues.push(
+      recentAppointments.filter((a) => a.slot_start >= start && a.slot_start <= end).length
+    );
+  }
 
-    return recentAppointments.filter((appt) => {
-      const slotTime = new Date(appt.slot_start);
-      return slotTime >= bucketStart && slotTime < bucketEnd;
-    }).length;
-  });
-
-  const backlogCount = pendingNotifications + failedNotifications;
-  const holdResolution = totalAppointments === 0 ? 100 : Math.min(100, Math.max(0, Math.round((confirmedAppointments / totalAppointments) * 100)));
-  const dbStatus = failedNotifications === 0 && pendingNotifications <= 1 ? 'Healthy' : 'Watch';
-  const dbDetail = `${totalDoctors} doctors • ${activeDoctors} active`;
+  const backlogCount = pendingNotifications + failedNotifications + deadNotifications;
+  const cancellationRate =
+    totalAppointments === 0
+      ? 0
+      : Number(((cancelledAppointments / totalAppointments) * 100).toFixed(1));
+  const completionRate =
+    totalAppointments === 0
+      ? 0
+      : Number(((completedAppointments / totalAppointments) * 100).toFixed(1));
 
   return res.json({
-    dbStatus,
-    dbDetail,
+    dbStatus: deadNotifications > 0 || failedNotifications > 2 ? 'Watch' : 'Healthy',
+    dbDetail: `${totalDoctors} doctors • ${activeDoctors} active`,
+    timezone: tz,
     activeHolds,
     expiredHolds,
     backlogCount,
-    holdResolution,
     pendingNotifications,
     failedNotifications,
-    uptimeSeconds: process.uptime(),
-    chartValues,
-    totalDoctors,
-    activeDoctors,
+    deadNotifications,
+    outboxPending,
     confirmedAppointments,
+    completedAppointments,
+    cancelledAppointments,
     totalAppointments,
+    cancellationRate,
+    completionRate,
+    uptimeSeconds: Math.floor(process.uptime()),
+    chartLabels,
+    chartValues,
   });
 }
 
-export async function getSecurityFeed(req: Request, res: Response) {
+export async function getSecurityFeed(_req: AuthenticatedRequest, res: Response) {
   const logs = await prisma.auditLog.findMany({
     orderBy: { created_at: 'desc' },
-    take: 6,
+    take: 8,
   });
 
   const events = logs.map((log) => {
-    const text = log.action.replace(/_/g, ' ').toLowerCase();
-    const time = new Date(log.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-
-    let type = 'info';
-    if (log.action.includes('FAILED') || log.action.includes('DELETE') || log.action.includes('PURGED')) type = 'danger';
-    else if (log.action.includes('CONFIG') || log.action.includes('LOCK') || log.action.includes('UNLOCK')) type = 'warning';
-    else if (log.action.includes('PURGED') || log.action.includes('RESOLVED')) type = 'success';
+    const label = log.action.replace(/_/g, ' ').toLowerCase();
+    let type: 'info' | 'warning' | 'danger' | 'success' = 'info';
+    if (/FAILED|DELETE|REUSE/.test(log.action)) type = 'danger';
+    else if (/CONFIG|LOCK|UNLOCK|DEACTIVATED/.test(log.action)) type = 'warning';
+    else if (/PURGED|RESOLVED|CREATED|REACTIVATED/.test(log.action)) type = 'success';
 
     return {
       type,
-      time,
-      title: text.charAt(0).toUpperCase() + text.slice(1),
-      detail: log.details || 'No detail captured',
+      time: log.created_at.toISOString(),
+      title: label.charAt(0).toUpperCase() + label.slice(1),
+      detail: log.details,
       actor: log.actor_name || log.actor_role,
     };
   });
@@ -218,24 +256,20 @@ export async function getSecurityFeed(req: Request, res: Response) {
   return res.json({ events });
 }
 
-export async function getSystemConfig(req: Request, res: Response) {
-  return res.json({ config: systemConfig });
+export async function getSystemConfig(_req: AuthenticatedRequest, res: Response) {
+  const config = await readDbConfig();
+  return res.json({ config });
 }
 
-export async function updateSystemConfig(req: Request, res: Response) {
-  const { hold_ttl_minutes, default_slot_duration_min, max_retry_attempts, system_maintenance_mode } = req.body;
-
-  if (hold_ttl_minutes !== undefined) systemConfig.hold_ttl_minutes = Number(hold_ttl_minutes);
-  if (default_slot_duration_min !== undefined) systemConfig.default_slot_duration_min = Number(default_slot_duration_min);
-  if (max_retry_attempts !== undefined) systemConfig.max_retry_attempts = Number(max_retry_attempts);
-  if (system_maintenance_mode !== undefined) systemConfig.system_maintenance_mode = Boolean(system_maintenance_mode);
-
+export async function updateSystemConfig(req: AuthenticatedRequest, res: Response) {
+  const updated = await updateSystemConfigInDb(req.body);
   await logAuditEvent(
     'superadmin',
-    'Developer/SuperAdmin',
+    req.user?.email,
     'SYSTEM_CONFIG_UPDATED',
-    `Updated system settings: ${JSON.stringify(systemConfig)}`
+    `Updated persisted system config: ${JSON.stringify(req.body)}`,
+    { actorId: req.user?.userId, ipAddress: req.ip }
   );
 
-  return res.json({ message: 'System configuration updated successfully', config: systemConfig });
+  return res.json({ message: 'System configuration saved to database', config: updated });
 }

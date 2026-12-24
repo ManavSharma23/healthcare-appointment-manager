@@ -1,15 +1,22 @@
-import { Request, Response, NextFunction } from 'express';
+import { Response, NextFunction } from 'express';
+import { AuthenticatedRequest } from './authMiddleware';
 
-const SUPERADMIN_KEY = process.env.SUPERADMIN_ACCESS_KEY || 'superadmin123';
-
-export function verifySuperAdmin(req: Request, res: Response, next: NextFunction) {
-  const key = req.headers['x-superadmin-key'] || req.headers['authorization']?.replace('Bearer ', '');
-
-  if (!key || key !== SUPERADMIN_KEY) {
+/**
+ * Requires an authenticated admin holding a short-lived signed JWT
+ * with scope === 'superadmin' issued by POST /superadmin/verify.
+ * Shared secret headers are intentionally no longer accepted.
+ */
+export function verifySuperAdmin(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+  if (!req.user) {
+    return res.status(401).json({ error: 'Unauthorized: authentication required' });
+  }
+  if (req.user.role !== 'admin') {
+    return res.status(403).json({ error: 'Forbidden: admin role required' });
+  }
+  if (req.user.scope !== 'superadmin') {
     return res.status(403).json({
-      error: 'Access Denied: Invalid or missing Super Admin access key. Elevated permissions required.',
+      error: 'Elevated Super Admin session required. Please unlock via /superadmin/verify.',
     });
   }
-
   next();
 }
