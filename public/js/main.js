@@ -1,7 +1,19 @@
 import { apiFetch, clearSession, getAuthState, restoreSession, setSession } from './api.js';
-import { initThemeToggle, setButtonLoading, showToast } from './dom.js';
+import {
+  getClientActivity,
+  initThemeToggle,
+  logClientActivity,
+  openCommandPalette,
+  openSideDrawer,
+  setButtonLoading,
+  showToast,
+} from './dom.js';
 import { renderPatientDashboard, renderPatientSidebarExtras } from './views/patient.js';
-import { renderDoctorDashboard, renderDoctorSidebarExtras } from './views/doctor.js';
+import {
+  getDoctorSearchItems,
+  renderDoctorDashboard,
+  renderDoctorSidebarExtras,
+} from './views/doctor.js';
 import { renderAdminDashboard } from './views/admin.js';
 import { renderAnalyticsDashboard } from './views/analytics.js';
 import { renderSuperAdminDashboard } from './views/superadmin.js';
@@ -173,12 +185,18 @@ async function activateTab(tabId, options = {}) {
     btn.classList.toggle('active', active);
     btn.setAttribute('aria-current', active ? 'page' : 'false');
   });
+  document.querySelectorAll('#mobileBottomNav button').forEach((btn) => {
+    const active = btn.dataset.tab === tabId;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-current', active ? 'page' : 'false');
+  });
 
   const main = document.getElementById('workspaceRoot');
   const { user } = getAuthState();
 
   if (tabId.startsWith('patient')) {
     await renderPatientDashboard(main, publicConfig, user, tabId, {
+      onNavigate: (nextTab) => activateTab(nextTab),
       onCountsUpdate: (counts) => {
         latestPatientCounts = counts;
         refreshPatientBadge();
@@ -264,8 +282,96 @@ function renderAppShell() {
     nav.appendChild(btn);
   }
 
+  // Mobile bottom navigation bar (<= 900px)
+  const bottomNav = document.getElementById('mobileBottomNav');
+  if (bottomNav) {
+    bottomNav.replaceChildren();
+    tabs.slice(0, 4).forEach((t) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'mobile-bottom-btn';
+      b.dataset.tab = t.id;
+      const icon = createSvgIcon(t.id);
+      const txt = document.createElement('span');
+      txt.textContent = t.label.replace(/^Patient /, '').replace(/^My /, '');
+      b.append(icon, txt);
+      b.addEventListener('click', () => activateTab(t.id));
+      bottomNav.appendChild(b);
+    });
+  }
+
   syncPatientSidebarExtras();
   activateTab(tabs[0].id);
+}
+
+function openQuickSearch() {
+  const { user } = getAuthState();
+  if (!user) return;
+  const items = [];
+  getAllowedTabs(user.role).forEach((t) => {
+    items.push({
+      label: t.label,
+      meta: 'Section',
+      action: () => activateTab(t.id),
+    });
+  });
+  if (user.role === 'doctor') {
+    items.push(
+      ...getDoctorSearchItems((apptId) => activateTab('doctor', { focusAppointmentId: apptId }))
+    );
+  }
+  if (publicConfig?.demoMode) {
+    ['patient', 'doctor', 'admin'].forEach((r) => {
+      if (r !== user.role) {
+        items.push({
+          label: `Switch to ${r.charAt(0).toUpperCase() + r.slice(1)} demo`,
+          meta: 'Role',
+          action: () => enterDemoRole(r),
+        });
+      }
+    });
+  }
+  openCommandPalette(items);
+}
+
+function openActivityLogDrawer() {
+  const wrap = document.createElement('div');
+  wrap.className = 'stack-xs';
+  const entries = getClientActivity();
+  if (!entries.length) {
+    const p = document.createElement('p');
+    p.className = 'muted';
+    p.textContent = 'No actions recorded in this session yet.';
+    wrap.appendChild(p);
+  } else {
+    entries.forEach((e) => {
+      const row = document.createElement('div');
+      row.className = 'list-card list-card-top';
+      const m = document.createElement('span');
+      m.textContent = e.message;
+      const t = document.createElement('span');
+      t.className = 'meta-line';
+      t.textContent = e.time;
+      row.append(m, t);
+      wrap.appendChild(row);
+    });
+  }
+  openSideDrawer('Session activity log', wrap);
+}
+
+let sessionWarnTimer = null;
+function resetSessionWarningTimer() {
+  clearTimeout(sessionWarnTimer);
+  sessionWarnTimer = setTimeout(() => {
+    if (!getAuthState().user) return;
+    showToast('Your access session refreshes soon. Click to stay active.', 'warning', 10_000, {
+      undoLabel: 'Stay active',
+      onUndo: () => {
+        logClientActivity('Extended active session');
+        resetSessionWarningTimer();
+      },
+    });
+  }, 13 * 60_000);
 }
 
 async function init() {
@@ -287,6 +393,15 @@ async function init() {
     const sidebar = document.getElementById('sidebar');
     toggleMobileSidebar(!sidebar.classList.contains('open'));
   });
+  document.getElementById('cmdKBtn')?.addEventListener('click', openQuickSearch);
+  document.getElementById('activityLogBtn')?.addEventListener('click', openActivityLogDrawer);
+  document.addEventListener('keydown', (e) => {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+      e.preventDefault();
+      openQuickSearch();
+    }
+  });
+  resetSessionWarningTimer();
 
   document.querySelectorAll('[data-demo-role]').forEach((btn) => {
     btn.addEventListener('click', () => {

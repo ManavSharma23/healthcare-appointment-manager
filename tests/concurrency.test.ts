@@ -46,6 +46,9 @@ describe.skipIf(!hasTestDb)(
       await prisma.appointment.deleteMany({
         where: { doctor_id: doctor.id, slot_start: new Date(futureSlot) },
       });
+      await prisma.appointment.deleteMany({
+        where: { patient_id: patient.id, status: 'held' },
+      });
 
       const results = await Promise.allSettled(
         Array.from({ length: 20 }, () => createSlotHold(patient.id, doctor.id, futureSlot))
@@ -56,6 +59,11 @@ describe.skipIf(!hasTestDb)(
 
       expect(fulfilled.length).toBe(1);
       expect(rejected.length).toBe(19);
+
+      // Clean up test hold so demo DB stays tidy
+      await prisma.appointment.deleteMany({
+        where: { doctor_id: doctor.id, slot_start: new Date(futureSlot), status: 'held' },
+      });
     }, 20_000);
 
     it('prevents public self-registration as admin even when role="admin" is sent', async () => {
@@ -91,6 +99,9 @@ describe.skipIf(!hasTestDb)(
       });
       await prisma.appointment.deleteMany({
         where: { doctor_id: doctor.id, slot_start: new Date(slotStart) },
+      });
+      await prisma.appointment.deleteMany({
+        where: { patient_id: patient.id, status: 'held' },
       });
 
       const hold = await createSlotHold(patient.id, doctor.id, slotStart);

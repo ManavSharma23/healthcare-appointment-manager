@@ -1,5 +1,6 @@
 /**
- * Safe DOM helpers — zero unescaped HTML interpolation, accessible toasts and modals.
+ * Safe DOM helpers — zero innerHTML, accessible toasts with Undo,
+ * confirm dialogs with focus trap, side drawers, skeletons, count-up, and Cmd+K palette.
  */
 export function escapeHtml(value) {
   return String(value ?? '')
@@ -30,7 +31,19 @@ export function formatDateOnly(date) {
   return `${y}-${m}-${d}`;
 }
 
-export function showToast(message, type = 'info', durationMs = 4500) {
+const activityLog = [];
+export function logClientActivity(message) {
+  activityLog.unshift({
+    time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+    message,
+  });
+  if (activityLog.length > 25) activityLog.pop();
+}
+export function getClientActivity() {
+  return activityLog.slice();
+}
+
+export function showToast(message, type = 'info', durationMs = 4500, options = {}) {
   let container = document.getElementById('toastContainer');
   if (!container) {
     container = document.createElement('div');
@@ -42,11 +55,24 @@ export function showToast(message, type = 'info', durationMs = 4500) {
   }
 
   const toast = document.createElement('div');
-  toast.className = `toast toast-${type}`;
+  toast.className = `toast toast-${type} pop-in`;
   toast.setAttribute('role', type === 'error' ? 'alert' : 'status');
 
   const text = document.createElement('span');
   text.textContent = message;
+  toast.appendChild(text);
+
+  if (options && typeof options.onUndo === 'function') {
+    const undoBtn = document.createElement('button');
+    undoBtn.type = 'button';
+    undoBtn.className = 'toast-undo';
+    undoBtn.textContent = options.undoLabel || 'Undo';
+    undoBtn.addEventListener('click', () => {
+      options.onUndo();
+      toast.remove();
+    });
+    toast.appendChild(undoBtn);
+  }
 
   const close = document.createElement('button');
   close.type = 'button';
@@ -55,7 +81,6 @@ export function showToast(message, type = 'info', durationMs = 4500) {
   close.textContent = '×';
   close.addEventListener('click', () => toast.remove());
 
-  toast.appendChild(text);
   toast.appendChild(close);
   container.appendChild(toast);
 
@@ -74,7 +99,7 @@ export function showConfirmDialog({ title, message, confirmLabel = 'Confirm', da
     backdrop.setAttribute('aria-labelledby', 'confirmDialogTitle');
 
     const card = document.createElement('div');
-    card.className = 'modal-card';
+    card.className = 'modal-card pop-in';
 
     const h = document.createElement('h3');
     h.id = 'confirmDialogTitle';
@@ -135,6 +160,161 @@ export function showConfirmDialog({ title, message, confirmLabel = 'Confirm', da
   });
 }
 
+export function openSideDrawer(title, bodyNode) {
+  const prevFocus = document.activeElement;
+  const backdrop = document.createElement('div');
+  backdrop.className = 'drawer-backdrop';
+  backdrop.setAttribute('role', 'dialog');
+  backdrop.setAttribute('aria-modal', 'true');
+  backdrop.setAttribute('aria-label', title);
+
+  const panel = document.createElement('div');
+  panel.className = 'drawer-panel';
+
+  const head = document.createElement('div');
+  head.className = 'list-card-top';
+  const h = document.createElement('h2');
+  h.style.margin = '0';
+  h.textContent = title;
+  const closeBtn = document.createElement('button');
+  closeBtn.type = 'button';
+  closeBtn.className = 'btn btn-secondary btn-sm';
+  closeBtn.textContent = 'Close';
+  head.append(h, closeBtn);
+
+  panel.append(head, bodyNode);
+  backdrop.appendChild(panel);
+  document.body.appendChild(backdrop);
+
+  const close = () => {
+    document.removeEventListener('keydown', onKey);
+    backdrop.remove();
+    if (prevFocus && typeof prevFocus.focus === 'function') prevFocus.focus();
+  };
+  const onKey = (e) => {
+    if (e.key === 'Escape') close();
+  };
+  document.addEventListener('keydown', onKey);
+  closeBtn.addEventListener('click', close);
+  backdrop.addEventListener('click', (e) => {
+    if (e.target === backdrop) close();
+  });
+  closeBtn.focus();
+  return close;
+}
+
+export function openCommandPalette(items) {
+  const prevFocus = document.activeElement;
+  const backdrop = document.createElement('div');
+  backdrop.className = 'cmdk-backdrop';
+  backdrop.setAttribute('role', 'dialog');
+  backdrop.setAttribute('aria-modal', 'true');
+  backdrop.setAttribute('aria-label', 'Quick search');
+
+  const card = document.createElement('div');
+  card.className = 'cmdk-card';
+  const input = document.createElement('input');
+  input.type = 'search';
+  input.className = 'input';
+  input.style.border = 'none';
+  input.style.borderBottom = '1px solid var(--border)';
+  input.style.borderRadius = '0';
+  input.placeholder = 'Search patients, doctors, or jump to a section...';
+  const list = document.createElement('div');
+  list.className = 'cmdk-list';
+
+  const close = () => {
+    document.removeEventListener('keydown', onKey);
+    backdrop.remove();
+    if (prevFocus && typeof prevFocus.focus === 'function') prevFocus.focus();
+  };
+
+  const render = () => {
+    list.replaceChildren();
+    const q = input.value.trim().toLowerCase();
+    const matched = items.filter(
+      (it) =>
+        !q ||
+        it.label.toLowerCase().includes(q) ||
+        String(it.meta || '')
+          .toLowerCase()
+          .includes(q)
+    );
+    if (!matched.length) {
+      const p = document.createElement('p');
+      p.className = 'muted';
+      p.style.padding = '0.75rem';
+      p.textContent = 'No matching results.';
+      list.appendChild(p);
+      return;
+    }
+    for (const it of matched.slice(0, 12)) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'cmdk-item';
+      const l = document.createElement('strong');
+      l.textContent = it.label;
+      const r = document.createElement('span');
+      r.className = 'meta-line';
+      r.textContent = it.meta || '';
+      btn.append(l, r);
+      btn.addEventListener('click', () => {
+        close();
+        it.action();
+      });
+      list.appendChild(btn);
+    }
+  };
+
+  const onKey = (e) => {
+    if (e.key === 'Escape') close();
+  };
+  document.addEventListener('keydown', onKey);
+  input.addEventListener('input', render);
+  backdrop.addEventListener('click', (e) => {
+    if (e.target === backdrop) close();
+  });
+
+  card.append(input, list);
+  backdrop.appendChild(card);
+  document.body.appendChild(backdrop);
+  render();
+  input.focus();
+}
+
+export function createSkeletonList(count = 3) {
+  const wrap = document.createElement('div');
+  wrap.className = 'stack-sm';
+  wrap.setAttribute('aria-busy', 'true');
+  wrap.setAttribute('aria-label', 'Loading content');
+  for (let i = 0; i < count; i++) {
+    const sk = document.createElement('div');
+    sk.className = 'skeleton skeleton-card';
+    wrap.appendChild(sk);
+  }
+  return wrap;
+}
+
+export function animateCountUp(el, targetValue, suffix = '', durationMs = 260) {
+  const prefersReduced =
+    typeof window !== 'undefined' &&
+    window.matchMedia &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const end = Number(targetValue);
+  if (prefersReduced || Number.isNaN(end) || end === 0) {
+    el.textContent = `${targetValue}${suffix}`;
+    return;
+  }
+  const start = performance.now();
+  const frame = (now) => {
+    const t = Math.min(1, (now - start) / durationMs);
+    const val = Math.round(end * (1 - Math.pow(1 - t, 3)));
+    el.textContent = `${val}${suffix}`;
+    if (t < 1) requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+}
+
 export function setButtonLoading(btn, isLoading, loadingText = 'Working...') {
   if (!btn) return;
   if (isLoading) {
@@ -146,6 +326,24 @@ export function setButtonLoading(btn, isLoading, loadingText = 'Working...') {
     btn.disabled = false;
     btn.textContent = btn.dataset.origText || btn.textContent;
     btn.removeAttribute('aria-busy');
+  }
+}
+
+export function setFieldError(inputEl, errorEl, message) {
+  if (message) {
+    inputEl?.classList.add('input-invalid');
+    inputEl?.setAttribute('aria-invalid', 'true');
+    if (errorEl) {
+      errorEl.textContent = message;
+      errorEl.classList.remove('hidden');
+    }
+  } else {
+    inputEl?.classList.remove('input-invalid');
+    inputEl?.removeAttribute('aria-invalid');
+    if (errorEl) {
+      errorEl.textContent = '';
+      errorEl.classList.add('hidden');
+    }
   }
 }
 

@@ -1,5 +1,5 @@
 import { apiFetch, downloadAuthenticatedFile } from '../api.js';
-import { showToast } from '../dom.js';
+import { animateCountUp, createSkeletonList, showToast } from '../dom.js';
 
 let activeDays = 7;
 
@@ -78,33 +78,32 @@ export async function renderAnalyticsDashboard(container, publicConfig, callback
 
   const body = document.createElement('div');
   body.className = 'stack-md';
-  const loading = document.createElement('p');
-  loading.className = 'muted';
-  loading.textContent = 'Loading live analytics...';
-  body.appendChild(loading);
+  body.appendChild(createSkeletonList(3));
   container.appendChild(body);
 
   try {
     const data = await apiFetch(`/analytics/summary?days=${activeDays}`);
     body.replaceChildren();
 
-    // 4 KPI Cards
+    // 4 KPI Cards with animated count-up
     const kpiRow = document.createElement('div');
     kpiRow.className = 'insights-kpi-row';
     [
-      ['Total appointments', data.totals.total, 'All statuses'],
+      ['Total appointments', data.totals.total, '', 'All statuses'],
       [
         'Completion rate',
-        `${data.totals.completionRate}%`,
+        data.totals.completionRate,
+        '%',
         `${data.totals.completed} of ${data.totals.total}`,
       ],
       [
         'Cancellation rate',
-        `${data.totals.cancellationRate}%`,
+        data.totals.cancellationRate,
+        '%',
         `${data.totals.cancelled} of ${data.totals.total}`,
       ],
-      ['Avg slot length', `${data.totals.avgSlotMinutes} min`, 'Per appointment'],
-    ].forEach(([lbl, val, note]) => {
+      ['Avg slot length', data.totals.avgSlotMinutes, ' min', 'Per appointment'],
+    ].forEach(([lbl, rawVal, suffix, note]) => {
       const c = document.createElement('div');
       c.className = 'insights-kpi';
       const l = document.createElement('span');
@@ -112,7 +111,7 @@ export async function renderAnalyticsDashboard(container, publicConfig, callback
       l.textContent = lbl;
       const v = document.createElement('strong');
       v.className = 'insights-kpi-val';
-      v.textContent = String(val);
+      animateCountUp(v, rawVal, suffix);
       const n = document.createElement('span');
       n.className = 'insights-kpi-sub';
       n.textContent = note;
@@ -298,7 +297,7 @@ export async function renderAnalyticsDashboard(container, publicConfig, callback
     grid.append(leftCol, rightCol);
     body.appendChild(grid);
   } catch (err) {
-    loading.textContent = '';
+    body.replaceChildren();
     showToast(err.message, 'error');
   }
 }
