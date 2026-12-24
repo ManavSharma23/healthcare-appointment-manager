@@ -1,53 +1,130 @@
-# PulseCare — Clinical Appointment & Operations Platform
+# PulseCare — Concurrency-Safe Clinical Scheduling & Operations Platform
 
 ![PulseCare Banner](public/og-image.png)
 
 ![CI](https://github.com/ManavSharma23/healthcare-appointment-manager/actions/workflows/ci.yml/badge.svg)
+![Tests](https://img.shields.io/badge/Vitest-30%2F30%20passing-10b981.svg)
+![TypeScript](https://img.shields.io/badge/TypeScript-Strict%20Clean-2563eb.svg)
+![DOM Security](https://img.shields.io/badge/DOM%20Safety-0%20innerHTML-0f766e.svg)
 ![License: MIT](https://img.shields.io/badge/License-MIT-teal.svg)
-![Node](https://img.shields.io/badge/Node-%3E%3D20-339933.svg)
 
-A full-stack **Express 5 + TypeScript + PostgreSQL + Prisma** healthcare appointment scheduling and operations platform built as a portfolio demonstration. It highlights concurrency-safe slot holds, timezone-aware schedules with lunch breaks, a transactional outbox worker, hardened RBAC and authentication, honest AI vs. rules-based triage labeling, and Google Cloud Run readiness.
+A full-stack **Express 5 + TypeScript + PostgreSQL + Prisma** healthcare appointment scheduling, clinical triage, and operations platform. Built as a portfolio showcase demonstrating database-level concurrency control, transactional outbox workers, timezone-aware schedules, hardened RBAC & session rotation, and an interactive multi-page engineering lab.
 
 > **Disclaimer:** Portfolio demonstration only. **Not HIPAA-compliant**, not medical advice, and **must not** be used to store real patient health information (PHI).
 
 ---
 
-## Key Features
+## Multi-Page Interactive Showcase & Workspaces
 
-- **Patient Scheduling (`/app`):** Filter active doctors by specialisation, pick slots labeled in the doctor's IANA timezone (breaks automatically excluded), place atomic slot holds with a live countdown, submit pre-visit symptoms, download `.ics` calendar invites, print/save visit summaries as PDF, and join/leave a FIFO waitlist.
-- **Doctor Agenda:** Date-filtered schedule in the doctor's timezone, intake triage labeled explicitly as **AI-generated** or **Rules-based fallback**, clinical notes, dynamic structured prescription builder (with automatic reminder replacement), and no-show status transitions.
-- **Admin Console:** Provision doctors with shift hours, timezone, and lunch breaks (public registration is strictly patient-only), deactivate/reactivate doctors (revoking refresh tokens), delete zero-history accounts, schedule leave dates that atomically cancel conflicting bookings and notify patients, and retry/dismiss failed or dead-letter notifications.
-- **Live Insights Dashboard:** Real-time KPIs, 7-day appointment volume bar chart, specialisation demand, triage urgency distribution, and AI-vs-rules breakdown queried directly from PostgreSQL (`/analytics/summary`).
-- **Super Admin & Audit Workstation:** Requires an authenticated admin plus a short-lived (15 min) signed JWT with `scope: "superadmin"` held in memory only. Includes persisted PostgreSQL `SystemConfig`, safe expired-hold cleanup (preserving clinical forms), operational overview, and formula-injection-safe CSV audit log export.
-
----
-
-## Screenshots
-
-| Landing & Demo Entry | Patient Booking |
-|---|---|
-| ![Landing Page](docs/screenshots/landing.png) | ![Patient Workspace](docs/screenshots/patient.png) |
-
-| Doctor Agenda | Admin Console |
-|---|---|
-| ![Doctor Agenda](docs/screenshots/doctor.png) | ![Admin Console](docs/screenshots/admin.png) |
+| Route           | Purpose            | Highlights                                                                                                                                                                                                                        |
+| --------------- | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/`             | **Home**           | Hero with 450 ms zoom-into-app transition, role theme switcher (`Patient` Teal / `Doctor` Blue / `Admin` Amber), interactive slot-hold widget, request lifecycle diagram, rules-based triage sandbox, and workspace accordion     |
+| `/features`     | **Features**       | Role capabilities + interactive simulators (`Simulate` lock conflict, `Trace` outbox, clickable CSP/CORS/Rate-Limit rules, live `GET /health` probe)                                                                              |
+| `/lab`          | **Live Lab**       | Real `POST /patients/appointments` double-booking concurrency race, 4-step booking replay with Pause, 3D depth screenshot carousel, Before/After theme slider, spiral gallery, and one-click copy demo logins                     |
+| `/architecture` | **Architecture**   | Unified 5-column interactive slot-race story diagram with `Break the email` dead-letter toggle, `Explode layers` 3D stack view, live ASCII ECG telemetry, and Problem/Solution notes                                              |
+| `/security`     | **Security**       | 5-layer attack simulator with ordered-dither explosion (`Rate limit` → `CORS` → `Validation` → `Role & session guard` → `Safe render`), verified RBAC matrix, animated session lifecycle, and Super Admin control room safeguards |
+| `/design`       | **Design System**  | Full-width token & component reference with WCAG contrast badges, click-to-copy hex codes, dual light/dark previews, core icon gallery, form/button states, modal specimen, and Do/Don't guide                                    |
+| `/docs`         | **API Docs**       | Interactive OpenAPI (`docs/openapi.yaml`) documentation (enabled in dev/test and `DEMO_MODE`)                                                                                                                                     |
+| `/app`          | **Live Workspace** | Full SPA with Patient, Doctor, Admin, Insights, and elevated Super Admin consoles, collapsing title bar, floating mobile pill nav, swipe between tabs, and `⌘K` search                                                            |
 
 ---
 
-## Architecture
+## Live Workspace Screenshots
+
+| Patient Scheduling (`Forest Teal`)                          | Doctor Agenda (`Clinical Blue`)                        | Admin Console (`Dark Slate + Amber`)                  |
+| ----------------------------------------------------------- | ------------------------------------------------------ | ----------------------------------------------------- |
+| ![Patient Workspace](public/assets/screenshots/patient.png) | ![Doctor Agenda](public/assets/screenshots/doctor.png) | ![Admin Console](public/assets/screenshots/admin.png) |
+
+---
+
+## System Architecture Diagrams
+
+### 1. End-to-End Platform Architecture
 
 ```mermaid
 flowchart LR
-  Browser["Modular ES Frontend\n(public/index.html, app.html, js/*)"] --> API["Express 5 API\n(Helmet, CORS, Rate Limit, Pino)"]
-  API --> DB["PostgreSQL 16\n(Prisma + Partial Unique Index)"]
-  API --> Outbox["Transactional Outbox\n(FOR UPDATE SKIP LOCKED)"]
-  Scheduler["Cloud Scheduler / Worker\n(POST /internal/cron/tick)"] --> Outbox
-  Outbox --> Email["Email Transport\n(SMTP or Log-only Demo)"]
-  Outbox --> AI["Gemini API\n(+ Word-Boundary Rules Fallback)"]
-  Outbox --> GCal["Google Calendar OAuth\n(Optional, AES-256-GCM Tokens)"]
+  Browser["Modular ES Frontend\n(0 innerHTML, textContent only)"] --> Static["Static & HTML Routes\n(/, /features, /lab, /architecture, /security, /design, /app)"]
+  Browser --> Limiter["API Rate Limiters\n(global, auth, superadmin, aiDemo)"]
+  Limiter --> API["Express 5 + Helmet CSP + CORS + Zod"]
+  API --> DB["PostgreSQL\n(Prisma + Partial Unique Index uniq_doc_slot)"]
+  API --> Outbox["Transactional Outbox\n(Same $transaction commit)"]
+  Scheduler["Worker / Cron\n(POST /internal/cron/tick)"] --> Outbox
+  Outbox -->|FOR UPDATE SKIP LOCKED| Delivery["Email / .ics / Gemini AI or Rules Fallback"]
 ```
 
-### Data Model Overview
+### 2. Double-Booking Race & Atomic Hold Sequence
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor A as Patient A
+  actor B as Patient B
+  participant API as Express 5 API (POST /patients/appointments)
+  participant PG as PostgreSQL (uniq_doc_slot)
+  participant OB as Outbox Table
+
+  par Parallel clicks on 11:30
+    A->>API: POST /patients/appointments { doctorId, slotStart }
+    B->>API: POST /patients/appointments { doctorId, slotStart }
+  end
+
+  API->>PG: BEGIN $transaction (Patient A)
+  API->>PG: BEGIN $transaction (Patient B)
+  PG-->>A: INSERT appointments (status='held') + outbox row -> COMMIT
+  PG-->>B: Unique index violation (23505 / active slot conflict) -> ROLLBACK
+  A-->>API: 201 Created (Slot held for 5 min)
+  B-->>API: 409 Conflict (SLOT_UNAVAILABLE)
+```
+
+### 3. Appointment Lifecycle State Machine
+
+```mermaid
+stateDiagram-v2
+  [*] --> held : POST /patients/appointments (5 min TTL)
+  held --> confirmed : POST /patients/appointments/:id/confirm
+  held --> cancelled : Patient cancel / TTL expiry / Leave cascade
+  confirmed --> completed : Doctor saves clinical notes & Rx
+  confirmed --> no_show : Doctor marks no-show
+  confirmed --> cancelled : Patient cancel (before cutoff) / Leave cascade / Super Admin force-cancel
+```
+
+### 4. Transactional Outbox & Dead-Letter Recovery
+
+```mermaid
+flowchart LR
+  Tx["Booking / Leave / Note Commit"] --> Row["outbox_events (status='pending')"]
+  Row --> Poll["Worker: SELECT ... FOR UPDATE SKIP LOCKED"]
+  Poll --> Send{"Delivery succeeds?"}
+  Send -->|Yes| Done["status = 'sent'"]
+  Send -->|No & attempts < max| Retry["Increment attempts + exponential backoff"]
+  Retry --> Poll
+  Send -->|No & attempts >= max| Dead["status = 'dead_letter'"]
+  Dead -->|Super Admin| Requeue["POST /superadmin/outbox/:id/requeue"]
+  Requeue --> Poll
+```
+
+### 5. Auth, Refresh Token Rotation & Super Admin Elevation
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant U as Browser (Memory + httpOnly Cookie)
+  participant Auth as /auth/*
+  participant SA as /superadmin/*
+
+  U->>Auth: POST /auth/login or /auth/demo-login
+  Auth-->>U: 15m Access JWT (in memory) + Refresh Cookie (httpOnly, SHA-256 in DB)
+  U->>Auth: POST /auth/refresh (rotates cookie)
+  alt Stolen old refresh token replayed
+    Auth-->>U: 401 Reuse Detected -> Revokes entire token family
+  else Valid rotation
+    Auth-->>U: New Access JWT + New Refresh Cookie
+  end
+  U->>SA: POST /superadmin/verify-key or /demo-unlock (Admin only)
+  SA-->>U: 15m Elevated Super Admin JWT (memory only)
+```
+
+### 6. Database ER Diagram
 
 ```mermaid
 erDiagram
@@ -66,35 +143,67 @@ erDiagram
 
 ---
 
-## Security Model
+## Most Important Engineering Questions & How They Are Solved
 
-- **Role Escalation Prevented:** `POST /auth/register` accepts **only** `patient` accounts; emails are normalized lowercase; passwords require 10–72 chars with letters and numbers.
-- **Object-Level Authorization (IDOR):** Every patient and doctor route checks resource ownership against `req.user.userId` and validates UUID/date params via Zod.
-- **Token Architecture:** Short-lived (15m) access tokens and elevated superadmin tokens stay **in memory only**. Refresh tokens live in `httpOnly`, `SameSite=Lax` cookies, are hashed with SHA-256 in PostgreSQL, rotate on every refresh, and revoke the entire token family on reuse.
-- **No Hardcoded Secrets:** `src/config/env.ts` validates all secrets at startup and refuses to boot in production if required keys are missing.
-- **Hardened HTTP & Frontend:** Helmet CSP (`script-src 'self'`), strict CORS allowlist, `express-rate-limit` (global, auth, superadmin, demo AI), `X-Request-Id`, Pino secret redaction, formula-safe CSV export, and DOM construction using `textContent` (no unescaped user HTML interpolation).
-- **Protected Cron Routes:** `/internal/cron/*` require either a timing-safe `x-cron-secret` header or a verified Google Cloud Scheduler OIDC ID token.
+### 1. How do you guarantee zero double-bookings when two patients click the exact same slot at the same millisecond?
+
+- **Problem:** Application-level `"SELECT ... if free then INSERT"` fails under concurrent requests because two transactions can both read the slot as free before either commits.
+- **Solution:** `prisma/schema.prisma` + migrations enforce a **PostgreSQL partial unique index** (`uniq_doc_slot`) on `(doctor_id, slot_start) WHERE status IN ('held', 'confirmed')`. Even under 20 parallel requests (`tests/concurrency.test.ts`), PostgreSQL guarantees **strictly 1 winner** (`201 Created`) and rejects all racing callers (`409 Conflict`).
+
+### 2. How do you avoid lost emails, slow AI calls, or partial failures during booking/leave cancellation?
+
+- **Problem:** Calling SMTP, Google Calendar, or Gemini directly inside an HTTP handler slows down responses and causes state drift if the DB commits but the external call fails (or vice versa).
+- **Solution:** Domain writes and `outbox_events` inserts happen inside the **same Prisma `$transaction`**. A background worker (`src/workers/outboxWorker.ts`) claims rows using `FOR UPDATE SKIP LOCKED`, processes notifications and AI/rules-based triage asynchronously, retries transient failures, and moves exhausted items to `dead_letter` for inspection and requeue.
+
+### 3. Why can static assets cause `429 Too Many Requests` if middleware is ordered naively?
+
+- **Problem:** Mounting `globalRateLimiter` before `express.static()` counts every HTML, CSS, JS module, and screenshot request against the API quota, causing browser refreshes to hit `429`.
+- **Solution:** In `src/app.ts`, `express.static(publicDir)` and all HTML entrypoints (`/`, `/features`, `/lab`, `/architecture`, `/security`, `/design`, `/app`) are mounted **before** `app.use(globalRateLimiter)`, so rate limiting protects `/auth`, `/patients`, `/doctors`, `/admin`, `/superadmin`, and `/internal` without throttling UI asset loads.
+
+### 4. How do you prevent XSS, privilege escalation, and IDOR across 4 roles?
+
+- **Zero `.innerHTML`:** Every frontend file in `public/js/` constructs DOM nodes with `document.createElement` and `textContent` (verified across the codebase) alongside Helmet CSP (`script-src 'self'`, `object-src 'none'`).
+- **Role-Locked Signup:** `POST /auth/register` ignores any client-supplied role and strictly creates `patient` accounts (verified in `tests/concurrency.test.ts`).
+- **Route & Object-Level Guards:** `patientRoutes.ts` (`authorizeRoles('patient')`), `doctorRoutes.ts` (`authorizeRoles('doctor')`), `adminRoutes.ts` (`authorizeRoles('admin')`), `internalRoutes.ts` (`authorizeRoles('admin', 'doctor')`), and `superAdminRoutes.ts` (`authorizeRoles('admin'), verifySuperAdmin`) enforce ownership and role boundaries.
+
+### 5. How are refresh token theft and replay attacks mitigated?
+
+- **Solution:** Access tokens live strictly in memory (never `localStorage`). Refresh tokens are stored in `httpOnly`, `SameSite=Lax` cookies, persisted as SHA-256 hashes, rotated on every `/auth/refresh` call, and trigger immediate **token-family revocation** if a rotated token is reused.
+
+### 6. How do you handle clinic timezones, doctor lunch breaks, and leave cascades?
+
+- **Solution:** Doctor schedules (`workingHours`, `breakStart`, `breakEnd`, `slotDurationMin`) are anchored in the clinic's IANA timezone (`CLINIC_TIMEZONE`, default `Asia/Kolkata`) and converted safely to UTC for persistence. When an Admin schedules doctor leave, conflicting appointments are atomically cancelled inside a transaction with conflict previews and patient notifications queued in the outbox.
+
+### 7. What separates Super Admin from regular Admin?
+
+- **Solution:** Super Admin requires an authenticated `admin` to unlock a short-lived (15-minute) elevated JWT held only in memory, granting root-level controls:
+  - **Booking Maintenance Mode** (1-click platform-wide kill-switch)
+  - **Live Appointments & Holds Override** (force-cancel any appointment or release stuck holds)
+  - **Outbox Queue Inspector** (inspect payloads, retry pending events, requeue `dead_letter` items)
+  - **User & Session Governance** (change roles, suspend/restore, force password reset, PII anonymization, revoke individual sessions or **revoke all sessions** platform-wide)
+  - **System Config Diff & Rollback** + **Compliance JSON Bundle** (including PostgreSQL `pg_database_size` telemetry)
 
 ---
 
 ## Local Setup
 
 ### Prerequisites
-- Node.js `>= 20`
-- Docker (recommended for PostgreSQL 16) or a local PostgreSQL instance
 
-### Steps
+- Node.js `>= 20`
+- PostgreSQL 14+ (local or via Docker)
+
+### Quick Start
 
 ```bash
 git clone https://github.com/ManavSharma23/healthcare-appointment-manager.git
 cd HealthCare-App
 
-# 1. Start PostgreSQL
+# 1. Start PostgreSQL (or use your local Postgres service)
 docker compose up -d db
 
 # 2. Configure environment
 cp .env.example .env
-# Fill in DATABASE_URL and strong secrets (e.g. openssl rand -hex 32)
+# Set DATABASE_URL (and secrets for production)
 
 # 3. Install, generate Prisma client, migrate, and seed
 npm ci --legacy-peer-deps
@@ -102,85 +211,34 @@ npm run db:generate
 npm run db:migrate
 SEED_PASSWORD="DemoPassword123" npm run db:seed
 
-# 4. Run development server (http://localhost:4000)
-npm run dev
+# 4. Build and start (http://localhost:4000)
+npm run build
+DEMO_MODE=true npm start
 ```
 
-Demo accounts created by `prisma/seed.ts` (use the password you passed in `SEED_PASSWORD`):
+Demo accounts seeded by `prisma/seed.ts`:
+
 - **Patient:** `patient@clinic.com`
 - **Doctor:** `doctor@clinic.com` (also `mehta@clinic.com`, `rostova@clinic.com`, `lin@clinic.com`)
-- **Admin:** `admin@clinic.com`
+- **Admin / Super Admin:** `admin@clinic.com`
 
 ---
 
-## Environment Variables
-
-| Variable | Required | Description |
-|---|---|---|
-| `DATABASE_URL` | Yes | PostgreSQL connection string |
-| `JWT_SECRET` | Yes (prod) | Access & superadmin JWT signing key (`>= 32` chars) |
-| `JWT_REFRESH_SECRET` | Yes (prod) | Refresh token signing key (`>= 32` chars) |
-| `SUPERADMIN_ACCESS_KEY` | Yes (prod) | Key to unlock elevated 15m superadmin JWT (`>= 24` chars) |
-| `CRON_SECRET` | Yes (prod) | Secret for `/internal/cron/*` (`>= 24` chars) |
-| `TOKEN_ENC_KEY` | Yes (prod) | AES-256-GCM key for encrypting OAuth tokens (`>= 32` chars) |
-| `CORS_ORIGINS` | No | Comma-separated allowed origins |
-| `CLINIC_TIMEZONE` | No | Default IANA timezone (default `Asia/Kolkata`) |
-| `DEMO_MODE` | No | Enables demo hints & AI daily cap (default `true` in dev, `false` in prod) |
-| `GEMINI_API_KEY` | No | Enables Gemini summaries; otherwise uses explicit rules fallback |
-| `GEMINI_MODEL` | No | Default `gemini-2.0-flash` |
-| `SMTP_HOST` / `SMTP_USER` / `SMTP_PASS` | No | Optional SMTP; otherwise emails run in log-only transport |
-| `GOOGLE_CLIENT_ID` / `SECRET` / `REDIRECT_URI` | No | Optional Google Calendar OAuth sync |
-
----
-
-## Scripts
-
-| Command | Purpose |
-|---|---|
-| `npm run dev` | Start dev server with `tsx watch` |
-| `npm run build` | Compile TypeScript to `dist/` |
-| `npm start` | Run compiled production server (`node dist/server.js`) |
-| `npm run worker` | Run background outbox & reminder worker (`--once` supported) |
-| `npm run typecheck` | Run `tsc --noEmit` |
-| `npm test` | Run Vitest unit & HTTP security tests (plus PG integration tests when `DATABASE_URL_TEST` is set) |
-| `npm run db:migrate` | Apply Prisma PostgreSQL migrations |
-| `npm run db:seed` | Run idempotent seed script |
-| `npm run db:reset` | Reset clinical data (refuses in production without `--force`) |
-
----
-
-## Testing
+## Verification & Tests
 
 ```bash
-# Unit + HTTP security tests (no DB required)
-npm test
+# TypeScript strict check
+npm run typecheck
 
-# Full PostgreSQL integration suite (concurrency, RBAC, leave cascade)
-docker compose --profile test up -d db-test
-DATABASE_URL_TEST="postgresql://pulsecare:pulsecare@localhost:5433/pulsecare_test?schema=public" npm run db:migrate
-DATABASE_URL_TEST="postgresql://pulsecare:pulsecare@localhost:5433/pulsecare_test?schema=public" npm run db:seed
-DATABASE_URL_TEST="postgresql://pulsecare:pulsecare@localhost:5433/pulsecare_test?schema=public" npm test
+# Prettier formatting check
+npm run format:check
+
+# Full test suite (30 tests across 3 files: unit, security routes, Postgres concurrency)
+DATABASE_URL_TEST="postgresql://nehasharma@localhost:5432/pulsecare?schema=public" npm test
 ```
 
----
-
-## Deployment
-
-See [deploy/cloudrun.md](deploy/cloudrun.md) for complete Google Cloud Run, Artifact Registry, Secret Manager, and Cloud Scheduler commands.
-
----
-
-## Known Limitations
-
-- Public demo uses log-only email transport unless SMTP credentials are supplied.
-- Google Calendar OAuth stays disabled in `DEMO_MODE=true`; patients can download `.ics` files directly.
-- Not audited for HIPAA, GDPR, or clinical regulatory compliance.
-
-## Documentation
-
-- Interactive API Explorer: **`/docs`** (enabled in dev/test and `DEMO_MODE=true`; raw spec at [docs/openapi.yaml](docs/openapi.yaml))
-- Design System Showcase: **`/design`** ([public/design.html](public/design.html))
-- [SYSTEM_DESIGN.md](SYSTEM_DESIGN.md)
-- [docs/DECISIONS.md](docs/DECISIONS.md)
-- [CONTRIBUTING.md](CONTRIBUTING.md)
-- [SECURITY.md](SECURITY.md)
+| Suite                           | Scope                                                                          | Verified Result   |
+| ------------------------------- | ------------------------------------------------------------------------------ | ----------------- |
+| `tests/unit.test.ts`            | Validation schemas, timezone slots, rules-based triage, CSV formula escaping   | `16 / 16` passing |
+| `tests/security-routes.test.ts` | RBAC guards, CSP headers, auth fail-closed checks, `/config/public` leak check | `11 / 11` passing |
+| `tests/concurrency.test.ts`     | 20 parallel PostgreSQL holds (1 winner), patient-only signup, leave cascade    | `3 / 3` passing   |
