@@ -1,29 +1,135 @@
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "debian-openssl-3.0.x"]
+}
+
 datasource db {
-  provider = "sqlite"
+  provider = "postgresql"
   url      = env("DATABASE_URL")
 }
 
+enum Role {
+  patient
+  doctor
+  admin
+}
 
+enum AppointmentStatus {
+  held
+  confirmed
+  cancelled
+  completed
+  no_show
+}
 
-generator client {
-  provider = "prisma-client-js"
+enum AiStatus {
+  pending
+  success
+  failed
+}
+
+enum AiSource {
+  llm
+  rules
+  none
+}
+
+enum NotificationChannel {
+  email
+  calendar
+  in_app
+}
+
+enum NotificationType {
+  appointment_confirmed
+  appointment_cancelled
+  leave_conflict
+  reminder
+  waitlist_slot_opened
+  hold_expired
+}
+
+enum NotificationStatus {
+  pending
+  sent
+  failed
+  dead
+  skipped
+}
+
+enum ReminderStatus {
+  active
+  done
+  failed
+  cancelled
+}
+
+enum ReminderFrequency {
+  once
+  daily
+  twice_daily
+  three_times_daily
+  weekly
+  as_needed
+}
+
+enum WaitlistStatus {
+  waiting
+  notified
+  claimed
+  expired
+  cancelled
+}
+
+enum OutboxStatus {
+  pending
+  processing
+  processed
+  failed
+  dead
 }
 
 
 
 model User {
-  id            String          @id @default(uuid())
+  id            String    @id @default(uuid())
   name          String
-  email         String          @unique
+  email         String    @unique
   password_hash String
-  role          String          // patient | doctor | admin
-  created_at    DateTime        @default(now())
+  role          Role
+  timezone      String?
+  created_at    DateTime  @default(now())
+  updated_at    DateTime  @updatedAt
+  deleted_at    DateTime?
 
-  doctor_profile DoctorProfile?
-  appointments_as_patient Appointment[] @relation("PatientAppointments")
-  appointments_as_doctor  Appointment[] @relation("DoctorAppointments")
-  notifications  Notification[]
-  calendar_tokens CalendarToken[]
+  doctor_profile          DoctorProfile?
+  appointments_as_patient Appointment[]   @relation("PatientAppointments")
+  appointments_as_doctor  Appointment[]   @relation("DoctorAppointments")
+  notifications           Notification[]
+  calendar_tokens         CalendarToken[]
+  refresh_tokens          RefreshToken[]
+  waitlist_as_patient     WaitlistEntry[] @relation("PatientWaitlist")
+  waitlist_as_doctor      WaitlistEntry[] @relation("DoctorWaitlist")
+  audit_logs              AuditLog[]
+
+  @@index([role])
+  @@index([deleted_at])
+}
+
+model RefreshToken {
+  id         String    @id @default(uuid())
+  user_id    String
+  user       User      @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  family_id  String
+  token_hash String    @unique
+  user_agent String?
+  expires_at DateTime
+  revoked_at DateTime?
+  created_at DateTime  @default(now())
+
+  @@index([user_id])
+  @@index([family_id])
+  @@index([expires_at])
 }
 
 
@@ -34,8 +140,12 @@ model DoctorProfile {
   user              User          @relation(fields: [user_id], references: [id], onDelete: Cascade)
   specialisation    String
   slot_duration_min Int           @default(30)
-  working_hours     String        // JSON string e.g. {"start":"09:00","end":"17:00"}
+  working_hours     Json          // { "start": "09:00", "end": "17:00" }
+  timezone          String        @default("Asia/Kolkata")
+  break_start       String?       // e.g. "13:00"
+  break_end         String?       // e.g. "14:00"
   is_active         Boolean       @default(true)
+  updated_at        DateTime      @updatedAt
   leaves            DoctorLeave[]
 }
 
@@ -44,30 +154,38 @@ model DoctorLeave {
   id         String        @id @default(uuid())
   doctor_id  String
   doctor     DoctorProfile @relation(fields: [doctor_id], references: [id], onDelete: Cascade)
-  date       String        // YYYY-MM-DD
+  date       DateTime      @db.Date
   reason     String?
   created_at DateTime      @default(now())
+
+  @@unique([doctor_id, date])
 }
 
 model Appointment {
-  id           String   @id @default(uuid())
-  patient_id   String
-  patient      User     @relation("PatientAppointments", fields: [patient_id], references: [id])
-  doctor_id    String
-  doctor       User     @relation("DoctorAppointments", fields: [doctor_id], references: [id])
-  slot_start   DateTime
-  slot_end     DateTime
-  status       String   // held | confirmed | cancelled | completed
-  expires_at   DateTime?
-  created_at   DateTime @default(now())
+  id              String            @id @default(uuid())
+  patient_id      String
+  patient         User              @relation("PatientAppointments", fields: [patient_id], references: [id])
+  doctor_id       String
+  doctor          User              @relation("DoctorAppointments", fields: [doctor_id], references: [id])
+  slot_start      DateTime
+  slot_end        DateTime
+  status          AppointmentStatus
+  expires_at      DateTime?
+  cancel_reason   String?
+  cancelled_by_id String?
+  created_at      DateTime          @default(now())
+  updated_at      DateTime          @updatedAt
+  deleted_at      DateTime?
 
-  symptom_form        SymptomForm?
-  visit_note          VisitNote?
+  symptom_form         SymptomForm?
+  visit_note           VisitNote?
   medication_reminders MedicationReminder[]
-  notifications       Notification[]
-  calendar_events     CalendarEvent[]
+  notifications        Notification[]
+  calendar_events      CalendarEvent[]
 
   @@index([doctor_id, slot_start], map: "idx_doc_slot")
+  @@index([patient_id, slot_start])
+  @@index([status, expires_at])
 }
 
 model SymptomForm {
@@ -75,9 +193,11 @@ model SymptomForm {
   appointment_id String      @unique
   appointment    Appointment @relation(fields: [appointment_id], references: [id], onDelete: Cascade)
   symptoms_text  String
-  ai_summary     String?     // JSON string { urgency, chief_complaint, questions }
-  ai_status      String      @default("pending") // pending | success | failed
+  ai_summary     Json?       // { urgency, chief_complaint, questions, disclaimer }
+  ai_status      AiStatus    @default(pending)
+  ai_source      AiSource    @default(none)
   created_at     DateTime    @default(now())
+  updated_at     DateTime    @updatedAt
 }
 
 model VisitNote {
@@ -85,76 +205,142 @@ model VisitNote {
   appointment_id     String      @unique
   appointment        Appointment @relation(fields: [appointment_id], references: [id], onDelete: Cascade)
   doctor_notes       String
-  prescription       String?     // JSON string array of medicines
+  prescription       Json?       // Array<{ medicine, dosage, frequency, duration }>
   ai_patient_summary String?
-  ai_status          String      @default("pending") // pending | success | failed
+  ai_follow_up       Json?       // string[]
+  ai_status          AiStatus    @default(pending)
+  ai_source          AiSource    @default(none)
   created_at         DateTime    @default(now())
+  updated_at         DateTime    @updatedAt
 }
 
 model MedicationReminder {
-  id             String      @id @default(uuid())
+  id             String            @id @default(uuid())
   appointment_id String
-  appointment    Appointment @relation(fields: [appointment_id], references: [id], onDelete: Cascade)
+  appointment    Appointment       @relation(fields: [appointment_id], references: [id], onDelete: Cascade)
   medicine       String
-  frequency      String      // daily, twice_daily, etc.
+  dosage         String?
+  frequency      ReminderFrequency @default(daily)
+  duration_days  Int?
+  ends_at        DateTime?
   next_send_at   DateTime
-  status         String      @default("active") // active | done | failed
-  created_at     DateTime    @default(now())
+  last_sent_at   DateTime?
+  status         ReminderStatus    @default(active)
+  created_at     DateTime          @default(now())
+  updated_at     DateTime          @updatedAt
+
+  @@index([status, next_send_at])
 }
 
 model Notification {
-  id             String       @id @default(uuid())
+  id             String              @id @default(uuid())
   user_id        String
-  user           User         @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  user           User                @relation(fields: [user_id], references: [id], onDelete: Cascade)
   appointment_id String?
-  appointment    Appointment? @relation(fields: [appointment_id], references: [id], onDelete: SetNull)
-  type           String       // appointment_confirmed, appointment_cancelled, leave_conflict, reminder
-  channel        String       // email | calendar
-  status         String       @default("pending") // pending | sent | failed
-  retry_count    Int          @default(0)
+  appointment    Appointment?        @relation(fields: [appointment_id], references: [id], onDelete: SetNull)
+  type           NotificationType
+  channel        NotificationChannel
+  status         NotificationStatus  @default(pending)
+  subject        String?
+  body_html      String?
+  error_message  String?
+  retry_count    Int                 @default(0)
   next_retry_at  DateTime?
-  payload        String?      // JSON string
-  created_at     DateTime     @default(now())
+  payload        Json?
+  sent_at        DateTime?
+  created_at     DateTime            @default(now())
+  updated_at     DateTime            @updatedAt
+
+  @@index([status, next_retry_at])
+  @@index([user_id, created_at])
 }
 
 model CalendarToken {
-  id            String    @id @default(uuid())
-  user_id       String    @unique
-  user          User      @relation(fields: [user_id], references: [id], onDelete: Cascade)
-  access_token  String
-  refresh_token String?
+  id            String   @id @default(uuid())
+  user_id       String   @unique
+  user          User     @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  access_token  String   // AES-256-GCM encrypted
+  refresh_token String?  // AES-256-GCM encrypted
   expiry        BigInt?
-  created_at    DateTime  @default(now())
+  created_at    DateTime @default(now())
+  updated_at    DateTime @updatedAt
 }
 
 model CalendarEvent {
-  id             String      @id @default(uuid())
-  appointment_id String      @unique
-  appointment    Appointment @relation(fields: [appointment_id], references: [id], onDelete: Cascade)
-  google_event_id String
-  patient_synced Boolean     @default(false)
-  doctor_synced  Boolean     @default(false)
-  created_at     DateTime    @default(now())
+  id               String      @id @default(uuid())
+  appointment_id   String      @unique
+  appointment      Appointment @relation(fields: [appointment_id], references: [id], onDelete: Cascade)
+  google_event_id  String?
+  patient_event_id String?
+  doctor_event_id  String?
+  patient_synced   Boolean     @default(false)
+  doctor_synced    Boolean     @default(false)
+  sync_status      String      @default("pending") // pending | synced | partial | skipped | failed | deleted
+  created_at       DateTime    @default(now())
+  updated_at       DateTime    @updatedAt
 }
 
 model AuditLog {
   id         String   @id @default(uuid())
-  actor_role String   // admin | superadmin | doctor | patient | system
+  actor_id   String?
+  actor      User?    @relation(fields: [actor_id], references: [id], onDelete: SetNull)
+  actor_role String
   actor_name String?
-  action     String   // e.g. DOCTOR_DEACTIVATED, DOCTOR_HARD_DELETED, EXPIRED_HOLDS_PURGED, SUPERADMIN_UNLOCKED
-  details    String   // JSON or descriptive text
+  action     String
+  details    String
+  ip_address String?
   created_at DateTime @default(now())
+
+  @@index([created_at])
+  @@index([action])
+  @@index([actor_role])
 }
 
 model WaitlistEntry {
-  id         String   @id @default(uuid())
-  patient_id String
-  doctor_id  String
-  preferred_date String // YYYY-MM-DD
-  status     String   @default("waiting") // waiting | notified | claimed | expired
-  created_at DateTime @default(now())
+  id                     String         @id @default(uuid())
+  patient_id             String
+  patient                User           @relation("PatientWaitlist", fields: [patient_id], references: [id], onDelete: Cascade)
+  doctor_id              String
+  doctor                 User           @relation("DoctorWaitlist", fields: [doctor_id], references: [id], onDelete: Cascade)
+  preferred_date         DateTime       @db.Date
+  status                 WaitlistStatus @default(waiting)
+  notified_at            DateTime?
+  claim_expires_at       DateTime?
+  claimed_appointment_id String?
+  created_at             DateTime       @default(now())
+  updated_at             DateTime       @updatedAt
 
-  @@index([doctor_id, preferred_date])
+  @@unique([patient_id, doctor_id, preferred_date])
+  @@index([doctor_id, preferred_date, status])
+  @@index([status, claim_expires_at])
 }
 
+model SystemConfig {
+  id                           Int      @id @default(1)
+  hold_ttl_minutes             Int      @default(5)
+  default_slot_duration_min    Int      @default(30)
+  min_lead_minutes             Int      @default(30)
+  max_booking_horizon_days     Int      @default(60)
+  cancellation_cutoff_minutes  Int      @default(120)
+  max_active_holds_per_patient Int      @default(2)
+  waitlist_claim_minutes       Int      @default(15)
+  max_retry_attempts           Int      @default(3)
+  system_maintenance_mode      Boolean  @default(false)
+  updated_at                   DateTime @updatedAt
+}
 
+model OutboxEvent {
+  id              String       @id @default(uuid())
+  type            String
+  payload         Json
+  status          OutboxStatus @default(pending)
+  attempts        Int          @default(0)
+  max_attempts    Int          @default(5)
+  next_attempt_at DateTime     @default(now())
+  locked_at       DateTime?
+  last_error      String?
+  processed_at    DateTime?
+  created_at      DateTime     @default(now())
+
+  @@index([status, next_attempt_at])
+}
