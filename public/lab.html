@@ -273,6 +273,80 @@
             </div>
           </div>
 
+          <!-- Before / After Workspace Comparison Slider -->
+          <div class="stack-sm">
+            <div class="list-card-top">
+              <h2 style="margin: 0">Before / After: Patient vs. Doctor theme</h2>
+              <span class="muted" style="font-size: 0.82rem">Drag slider left or right</span>
+            </div>
+            <div class="before-after-wrap" id="beforeAfterWrap">
+              <img
+                src="/assets/screenshots/doctor.png"
+                alt="Doctor Clinical Blue workspace"
+                loading="lazy"
+              />
+              <div class="ba-overlay" id="baOverlay">
+                <img
+                  src="/assets/screenshots/patient.png"
+                  alt="Patient Forest Teal workspace"
+                  loading="lazy"
+                />
+              </div>
+              <span class="ba-badge ba-badge-left">Patient (Teal)</span>
+              <span class="ba-badge ba-badge-right">Doctor (Blue)</span>
+              <input
+                id="baRangeSlider"
+                type="range"
+                min="5"
+                max="95"
+                value="50"
+                class="ba-range"
+                aria-label="Compare Patient and Doctor views"
+              />
+            </div>
+          </div>
+
+          <!-- Spiral Gallery -->
+          <div class="stack-sm">
+            <div class="list-card-top">
+              <h2 style="margin: 0">Spiral architecture gallery</h2>
+              <div class="btn-group">
+                <button id="spiralPrevBtn" type="button" class="btn btn-secondary btn-sm">
+                  ← Prev
+                </button>
+                <button id="spiralNextBtn" type="button" class="btn btn-secondary btn-sm">
+                  Next →
+                </button>
+              </div>
+            </div>
+            <div class="spiral-stage" id="spiralStage">
+              <article class="spiral-card is-focus" data-spiral-idx="0">
+                <strong>01 · Atomic Hold</strong>
+                <p class="muted" style="margin: 0.3rem 0 0; font-size: 0.8rem">
+                  PostgreSQL partial unique index prevents double-booking.
+                </p>
+              </article>
+              <article class="spiral-card" data-spiral-idx="1">
+                <strong>02 · Transactional Outbox</strong>
+                <p class="muted" style="margin: 0.3rem 0 0; font-size: 0.8rem">
+                  Notifications commit atomically with the booking.
+                </p>
+              </article>
+              <article class="spiral-card" data-spiral-idx="2">
+                <strong>03 · SKIP LOCKED</strong>
+                <p class="muted" style="margin: 0.3rem 0 0; font-size: 0.8rem">
+                  Concurrent workers never claim the same outbox event.
+                </p>
+              </article>
+              <article class="spiral-card" data-spiral-idx="3">
+                <strong>04 · RBAC &amp; CSP</strong>
+                <p class="muted" style="margin: 0.3rem 0 0; font-size: 0.8rem">
+                  0 innerHTML + role guards + elevated Super Admin JWT.
+                </p>
+              </article>
+            </div>
+          </div>
+
           <!-- Demo Logins -->
           <div class="stack-md">
             <div class="section-head">

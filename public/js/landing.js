@@ -793,3 +793,109 @@ function initHomeTriageSandbox() {
 
 initHomeDiagram();
 initHomeTriageSandbox();
+
+// Venom Button cursor-tracking blob
+document.querySelectorAll('.btn-venom').forEach((btn) => {
+  btn.addEventListener('mousemove', (e) => {
+    const r = btn.getBoundingClientRect();
+    btn.style.setProperty('--vx', `${e.clientX - r.left}px`);
+    btn.style.setProperty('--vy', `${e.clientY - r.top}px`);
+  });
+});
+
+// 3D Hero Parallax
+function initHero3DParallax() {
+  const hero = document.querySelector('.landing-hero');
+  const textCol = document.getElementById('heroTextCol');
+  const previewCol = document.querySelector('.landing-hero-preview-col');
+  if (!hero || !textCol || !previewCol || prefersReducedMotion()) return;
+
+  hero.addEventListener('mousemove', (e) => {
+    const r = hero.getBoundingClientRect();
+    const nx = (e.clientX - r.left) / r.width - 0.5;
+    const ny = (e.clientY - r.top) / r.height - 0.5;
+    textCol.style.transform = `translate3d(${(nx * -8).toFixed(1)}px, ${(ny * -6).toFixed(1)}px, 0)`;
+    previewCol.style.transform = `translate3d(${(nx * 12).toFixed(1)}px, ${(ny * 8).toFixed(1)}px, 0)`;
+  });
+
+  hero.addEventListener('mouseleave', () => {
+    textCol.style.transform = '';
+    previewCol.style.transform = '';
+  });
+}
+
+// Home Image Accordion
+function initImageAccordion() {
+  const acc = document.getElementById('homeImageAccordion');
+  if (!acc) return;
+  const panels = Array.from(acc.querySelectorAll('[data-acc-panel]'));
+  panels.forEach((p) => {
+    p.addEventListener('mouseenter', () => {
+      panels.forEach((x) => x.classList.toggle('active', x === p));
+    });
+    p.addEventListener('click', () => {
+      panels.forEach((x) => x.classList.toggle('active', x === p));
+    });
+  });
+}
+
+// Before / After Slider (/lab)
+function initBeforeAfter() {
+  const slider = document.getElementById('baRangeSlider');
+  const overlay = document.getElementById('baOverlay');
+  if (!slider || !overlay) return;
+  const update = () => {
+    overlay.style.width = `${slider.value}%`;
+  };
+  slider.addEventListener('input', update);
+  update();
+}
+
+// Spiral Gallery (/lab)
+function initSpiralGallery() {
+  const stage = document.getElementById('spiralStage');
+  const prevBtn = document.getElementById('spiralPrevBtn');
+  const nextBtn = document.getElementById('spiralNextBtn');
+  if (!stage) return;
+  const cards = Array.from(stage.querySelectorAll('.spiral-card'));
+  let activeIdx = 0;
+
+  const layout = () => {
+    cards.forEach((card, i) => {
+      const offset = i - activeIdx;
+      const abs = Math.abs(offset);
+      card.classList.toggle('is-focus', i === activeIdx);
+      if (prefersReducedMotion()) {
+        card.style.transform = '';
+        card.style.opacity = '1';
+        return;
+      }
+      const ty = abs * 14;
+      const rot = offset * 7;
+      const scale = Math.max(0.82, 1 - abs * 0.08);
+      card.style.transform = `translateY(${ty}px) rotate(${rot}deg) scale(${scale})`;
+      card.style.opacity = String(Math.max(0.5, 1 - abs * 0.18));
+    });
+  };
+
+  cards.forEach((c, i) => {
+    c.addEventListener('click', () => {
+      activeIdx = i;
+      layout();
+    });
+  });
+  prevBtn?.addEventListener('click', () => {
+    activeIdx = (activeIdx - 1 + cards.length) % cards.length;
+    layout();
+  });
+  nextBtn?.addEventListener('click', () => {
+    activeIdx = (activeIdx + 1) % cards.length;
+    layout();
+  });
+  layout();
+}
+
+initHero3DParallax();
+initImageAccordion();
+initBeforeAfter();
+initSpiralGallery();

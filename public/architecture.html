@@ -332,6 +332,47 @@
               class="arch-code"
             ><code>CREATE UNIQUE INDEX uniq_doc_slot ON appointments (doctor_id, slot_start)
 WHERE status IN ('held', 'confirmed');</code></pre>
+
+            <!-- Live ASCII Telemetry -->
+            <pre id="archAsciiBox" class="ascii-telemetry-box" aria-hidden="true"></pre>
+          </div>
+
+          <!-- Exploded 3D Stack View -->
+          <div class="card stack-sm">
+            <div class="list-card-top">
+              <div>
+                <h2 style="margin: 0">Exploded stack view</h2>
+                <p class="muted" style="margin: 0.2rem 0 0; font-size: 0.84rem">
+                  Separate the 4 runtime layers in 3D space.
+                </p>
+              </div>
+              <button
+                id="toggleExplodeBtn"
+                type="button"
+                class="btn btn-emerald btn-sm"
+                aria-pressed="false"
+              >
+                Explode layers
+              </button>
+            </div>
+            <div class="exploded-stage" id="explodedStage">
+              <div class="exploded-layer">
+                <strong>Layer 01 · Browser SPA</strong>
+                <code>public/js/views/*.js (0 innerHTML)</code>
+              </div>
+              <div class="exploded-layer">
+                <strong>Layer 02 · Express 5 + Helmet + Zod</strong>
+                <code>src/app.ts · src/routes/*.ts</code>
+              </div>
+              <div class="exploded-layer">
+                <strong>Layer 03 · Prisma + PostgreSQL</strong>
+                <code>uniq_doc_slot · $transaction</code>
+              </div>
+              <div class="exploded-layer">
+                <strong>Layer 04 · Outbox Worker</strong>
+                <code>FOR UPDATE SKIP LOCKED</code>
+              </div>
+            </div>
           </div>
 
           <!-- Challenges & Solutions (Problem first, Solution slides in on scroll) -->

@@ -140,7 +140,7 @@
               <a
                 href="/app?role=patient"
                 data-launch-role="patient"
-                class="btn btn-emerald hero-launch-btn btn-open-app-sweep"
+                class="btn btn-emerald btn-venom hero-launch-btn btn-open-app-sweep"
               >
                 <span class="btn-label"
                   >Launch Patient Demo <span class="open-arrow" aria-hidden="true">→</span></span
@@ -341,7 +341,7 @@
           <div class="workspace-cards-grid">
             <article class="workspace-card workspace-card-patient">
               <span class="workspace-accent-bar"></span>
-              <div class="workspace-thumb-wrap">
+              <div class="workspace-thumb-wrap liquid-hover-target">
                 <img
                   src="/assets/screenshots/patient.png"
                   alt="Patient Scheduling workspace preview"
@@ -368,7 +368,7 @@
 
             <article class="workspace-card workspace-card-doctor">
               <span class="workspace-accent-bar"></span>
-              <div class="workspace-thumb-wrap">
+              <div class="workspace-thumb-wrap liquid-hover-target">
                 <img
                   src="/assets/screenshots/doctor.png"
                   alt="Doctor Agenda workspace preview"
@@ -392,7 +392,7 @@
 
             <article class="workspace-card workspace-card-admin">
               <span class="workspace-accent-bar"></span>
-              <div class="workspace-thumb-wrap">
+              <div class="workspace-thumb-wrap liquid-hover-target">
                 <img
                   src="/assets/screenshots/admin.png"
                   alt="Admin Operations workspace preview"
@@ -650,9 +650,75 @@
               </div>
             </article>
           </div>
+
+          <!-- Interactive Workspace Image Accordion -->
+          <div class="stack-sm">
+            <div class="list-card-top">
+              <h2 style="margin: 0">Interactive workspace accordion</h2>
+              <span class="muted" style="font-size: 0.82rem"
+                >Hover or click any panel to expand</span
+              >
+            </div>
+            <div class="image-accordion" id="homeImageAccordion">
+              <div class="accordion-panel active" data-acc-panel>
+                <img
+                  src="/assets/screenshots/patient.png"
+                  alt="Patient Booking Workspace"
+                  loading="lazy"
+                />
+                <div class="accordion-panel-label">
+                  <strong>Patient Booking</strong>
+                  <span>Forest Teal · Hold Timer</span>
+                </div>
+              </div>
+              <div class="accordion-panel" data-acc-panel>
+                <img
+                  src="/assets/screenshots/doctor.png"
+                  alt="Doctor Agenda Workspace"
+                  loading="lazy"
+                />
+                <div class="accordion-panel-label">
+                  <strong>Doctor Agenda</strong>
+                  <span>Clinical Blue · Notes &amp; Rx</span>
+                </div>
+              </div>
+              <div class="accordion-panel" data-acc-panel>
+                <img
+                  src="/assets/screenshots/admin.png"
+                  alt="Admin Console Workspace"
+                  loading="lazy"
+                />
+                <div class="accordion-panel-label">
+                  <strong>Admin Console</strong>
+                  <span>Dark Slate + Amber · Operations</span>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
       </section>
     </main>
+
+    <!-- SVG Liquid Distortion Filter -->
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+      <defs>
+        <filter id="liquidDistortFilter">
+          <feTurbulence
+            type="fractalNoise"
+            baseFrequency="0.015 0.03"
+            numOctaves="2"
+            result="noise"
+          />
+          <feDisplacementMap
+            in="SourceGraphic"
+            in2="noise"
+            scale="10"
+            xChannelSelector="R"
+            yChannelSelector="G"
+          />
+        </filter>
+      </defs>
+    </svg>
 
     <footer class="site-footer landing-footer">
       <div class="container landing-footer-inner">

@@ -259,3 +259,60 @@ document.querySelectorAll('.sec-control-tile').forEach((tile) => {
     }
   });
 });
+
+// Dither Explosion on blocked security layer
+const ditherCanvas = document.getElementById('ditherExplosionCanvas');
+function triggerDitherExplosion(layerNum) {
+  if (!ditherCanvas || !ditherCanvas.getContext || prefersReducedMotion()) return;
+  const targetNode = layerNodes.find((n) => Number(n.dataset.layer) === layerNum);
+  const track = ditherCanvas.parentElement;
+  if (!targetNode || !track) return;
+
+  const tRect = track.getBoundingClientRect();
+  const nRect = targetNode.getBoundingClientRect();
+  ditherCanvas.width = tRect.width;
+  ditherCanvas.height = tRect.height;
+
+  const ctx = ditherCanvas.getContext('2d');
+  const cx = nRect.left - tRect.left + nRect.width / 2;
+  const cy = nRect.top - tRect.top + nRect.height / 2;
+
+  const pixels = Array.from({ length: 28 }, (_, i) => {
+    const angle = (Math.PI * 2 * i) / 28 + Math.random() * 0.2;
+    const speed = 1.5 + Math.random() * 3.2;
+    return {
+      x: cx,
+      y: cy,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed,
+      life: 1,
+      size: i % 2 === 0 ? 4 : 3,
+      color: i % 3 === 0 ? '#f87171' : '#ef4444',
+    };
+  });
+
+  const step = () => {
+    ctx.clearRect(0, 0, ditherCanvas.width, ditherCanvas.height);
+    let alive = false;
+    for (const px of pixels) {
+      if (px.life <= 0) continue;
+      alive = true;
+      px.x += px.vx;
+      px.y += px.vy;
+      px.life -= 0.05;
+      ctx.globalAlpha = Math.max(0, px.life);
+      ctx.fillStyle = px.color;
+      ctx.fillRect(Math.round(px.x / 2) * 2, Math.round(px.y / 2) * 2, px.size, px.size);
+    }
+    ctx.globalAlpha = 1;
+    if (alive) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+
+attackBtns.forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const cfg = ATTACKS[btn.dataset.attack] || ATTACKS.xss;
+    window.setTimeout(() => triggerDitherExplosion(cfg.stopLayer), (cfg.stopLayer - 1) * 190);
+  });
+});

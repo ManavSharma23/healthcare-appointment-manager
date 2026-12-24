@@ -246,3 +246,37 @@ if (prefersReducedMotion()) {
   applyStep(3);
   applyStep(4);
 }
+
+// Exploded Stack View & Live ASCII Telemetry
+const explodeBtn = document.getElementById('toggleExplodeBtn');
+const explodedStage = document.getElementById('explodedStage');
+if (explodeBtn && explodedStage) {
+  explodeBtn.addEventListener('click', () => {
+    const active = explodedStage.classList.toggle('is-exploded');
+    explodeBtn.textContent = active ? 'Collapse layers' : 'Explode layers';
+    explodeBtn.setAttribute('aria-pressed', String(active));
+  });
+}
+
+const asciiBox = document.getElementById('archAsciiBox');
+if (asciiBox) {
+  const wave = [
+    '____/\\____',
+    '___/\\_____',
+    '__/\\______',
+    '_/\\_______',
+    '______/\\__',
+    '_____/\\___',
+  ];
+  let tick = 0;
+  const renderAscii = () => {
+    const w = wave[tick % wave.length];
+    asciiBox.textContent = `ECG ${w}  |  PG_LOCK: uniq_doc_slot  |  WORKER: FOR UPDATE SKIP LOCKED`;
+    tick++;
+  };
+  renderAscii();
+  if (!prefersReducedMotion()) {
+    const t = window.setInterval(renderAscii, 320);
+    window.addEventListener('beforeunload', () => window.clearInterval(t));
+  }
+}
