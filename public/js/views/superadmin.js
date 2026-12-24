@@ -2,14 +2,16 @@ import { apiFetch, downloadAuthenticatedFile, getAuthState, setSuperAdminToken }
 import {
   animateCountUp,
   createSkeletonList,
+  formatLocalDateTime,
   logClientActivity,
-  openSideDrawer,
   setButtonLoading,
+  showConfirmDialog,
   showToast,
 } from '../dom.js';
 
 let elevatedExpiresAt = 0;
 let countdownTimer = null;
+let activeSubTab = 'ops'; // ops | users | security
 
 function stopCountdown() {
   if (countdownTimer) {
@@ -19,14 +21,16 @@ function stopCountdown() {
 }
 
 function actionTone(action) {
-  if (/FAILED|DELETE|SUSPENDED|REUSE/.test(action)) return 'danger';
-  if (/SEEDED|CREATED|RESTORED|PURGED|REACTIVATED/.test(action)) return 'ok';
+  if (/FAILED|DELETE|SUSPENDED|REUSE|FORCE_CANCEL|ANONYMIZED|REVOKED/.test(action)) return 'danger';
+  if (/SEEDED|CREATED|RESTORED|PURGED|REACTIVATED|REQUEUED/.test(action)) return 'ok';
   return 'warn';
 }
 
 function showConfigDiffModal(oldCfg, newCfg) {
   return new Promise((resolve) => {
-    const changes = Object.keys(newCfg).filter((k) => String(oldCfg[k]) !== String(newCfg[k]));
+    const changes = Object.keys(newCfg).filter(
+      (k) => String(oldCfg[k] ?? '') !== String(newCfg[k] ?? '')
+    );
     const backdrop = document.createElement('div');
     backdrop.className = 'modal-backdrop';
     backdrop.setAttribute('role', 'dialog');
@@ -76,10 +80,10 @@ function showConfigDiffModal(oldCfg, newCfg) {
       a.textContent = k.replace(/_/g, ' ');
       const b = document.createElement('td');
       b.className = 'diff-old';
-      b.textContent = String(oldCfg[k]);
+      b.textContent = String(oldCfg[k] ?? '—');
       const c = document.createElement('td');
       c.className = 'diff-new';
-      c.textContent = String(newCfg[k]);
+      c.textContent = String(newCfg[k] ?? '—');
       tr.append(a, b, c);
       tbody.appendChild(tr);
     });
@@ -111,109 +115,6 @@ function showConfigDiffModal(oldCfg, newCfg) {
   });
 }
 
-async function openUserManagementDrawer() {
-  const wrap = document.createElement('div');
-  wrap.className = 'stack-sm';
-  wrap.appendChild(createSkeletonList(2));
-  openSideDrawer('User management', wrap);
-
-  async function refreshUsers() {
-    try {
-      const { users } = await apiFetch('/superadmin/users', { useSuperAdmin: true });
-      wrap.replaceChildren();
-      users.forEach((u) => {
-        const card = document.createElement('div');
-        card.className = 'list-card stack-xs';
-        const top = document.createElement('div');
-        top.className = 'list-card-top';
-        const info = document.createElement('div');
-        const name = document.createElement('strong');
-        name.textContent = u.name;
-        const em = document.createElement('div');
-        em.className = 'meta-line';
-        em.textContent = u.email;
-        info.append(name, em);
-        const pill = document.createElement('span');
-        pill.className = `status-dot-pill ${u.suspended ? 'dot-inactive' : 'dot-active'}`;
-        pill.textContent = u.suspended ? 'Suspended' : u.role;
-        top.append(info, pill);
-
-        const acts = document.createElement('div');
-        acts.className = 'btn-group';
-        const roleSel = document.createElement('select');
-        roleSel.className = 'input';
-        roleSel.style.width = 'auto';
-        roleSel.style.minHeight = '34px';
-        ['patient', 'doctor', 'admin'].forEach((r) => {
-          const o = document.createElement('option');
-          o.value = r;
-          o.textContent = r;
-          if (u.role === r) o.selected = true;
-          roleSel.appendChild(o);
-        });
-        roleSel.addEventListener('change', async () => {
-          try {
-            await apiFetch(`/superadmin/users/${u.id}/role`, {
-              method: 'PATCH',
-              useSuperAdmin: true,
-              body: { role: roleSel.value },
-            });
-            showToast(`Updated role for ${u.email} to ${roleSel.value}.`, 'success');
-            refreshUsers();
-          } catch (err) {
-            showToast(err.message, 'error');
-            refreshUsers();
-          }
-        });
-
-        const resetBtn = Object.assign(document.createElement('button'), {
-          type: 'button',
-          className: 'btn btn-secondary btn-sm',
-          textContent: 'Reset pwd',
-        });
-        resetBtn.addEventListener('click', async () => {
-          try {
-            const res = await apiFetch(`/superadmin/users/${u.id}/reset-password`, {
-              method: 'POST',
-              useSuperAdmin: true,
-            });
-            showToast(`Temp password for ${u.email}: ${res.tempPassword}`, 'warning', 15_000);
-          } catch (err) {
-            showToast(err.message, 'error');
-          }
-        });
-
-        const susBtn = Object.assign(document.createElement('button'), {
-          type: 'button',
-          className: u.suspended ? 'btn btn-secondary btn-sm' : 'btn btn-danger-outline btn-sm',
-          textContent: u.suspended ? 'Restore' : 'Suspend',
-        });
-        susBtn.addEventListener('click', async () => {
-          try {
-            await apiFetch(`/superadmin/users/${u.id}/status`, {
-              method: 'PATCH',
-              useSuperAdmin: true,
-              body: { suspended: !u.suspended },
-            });
-            showToast(u.suspended ? 'Account restored.' : 'Account suspended.', 'info');
-            refreshUsers();
-          } catch (err) {
-            showToast(err.message, 'error');
-          }
-        });
-
-        acts.append(roleSel, resetBtn, susBtn);
-        card.append(top, acts);
-        wrap.appendChild(card);
-      });
-    } catch (err) {
-      wrap.replaceChildren();
-      showToast(err.message, 'error');
-    }
-  }
-  await refreshUsers();
-}
-
 export async function renderSuperAdminDashboard(container, publicConfig, callbacks) {
   stopCountdown();
   container.replaceChildren();
@@ -226,7 +127,8 @@ export async function renderSuperAdminDashboard(container, publicConfig, callbac
   h1.textContent = 'Super Admin';
   const sub = document.createElement('p');
   sub.className = 'greeting-sub';
-  sub.textContent = 'System health, security and configuration.';
+  sub.textContent =
+    'Root authority: kill-switches, user/GDPR governance, outbox inspector & compliance.';
   hLeft.append(h1, sub);
   const searchPill = Object.assign(document.createElement('button'), {
     type: 'button',
@@ -245,7 +147,7 @@ export async function renderSuperAdminDashboard(container, publicConfig, callbac
     const p = document.createElement('p');
     p.className = 'muted';
     p.textContent = publicConfig?.demoMode
-      ? 'Demo mode is enabled — unlock with one click or enter a server access key.'
+      ? 'Elevated scope required for kill-switches, GDPR anonymization, session revocation, and system config.'
       : 'Enter SUPERADMIN_ACCESS_KEY to receive a short-lived (15 min) signed JWT stored in memory only.';
     unlockCard.append(h2, p);
 
@@ -315,7 +217,7 @@ export async function renderSuperAdminDashboard(container, publicConfig, callbac
     elevatedExpiresAt = Date.now() + 900_000;
   }
 
-  // Visible Elevated Session Bar with LIVE countdown
+  // Visible Elevated Session Bar + Emergency Kill-Switches
   const elevatedBar = document.createElement('div');
   elevatedBar.className = 'elevated-bar';
   const eLeft = document.createElement('div');
@@ -324,6 +226,19 @@ export async function renderSuperAdminDashboard(container, publicConfig, callbac
   const eTimer = document.createElement('span');
   eTimer.className = 'meta-line';
   eLeft.append(eTitle, eTimer);
+
+  const eActions = document.createElement('div');
+  eActions.className = 'btn-group';
+  const bundleBtn = Object.assign(document.createElement('button'), {
+    type: 'button',
+    className: 'btn btn-ghost-dark btn-sm',
+    textContent: 'Export compliance JSON',
+  });
+  bundleBtn.addEventListener('click', () =>
+    downloadAuthenticatedFile('/superadmin/compliance-bundle', 'pulsecare-compliance.json', {
+      useSuperAdmin: true,
+    }).catch((e) => showToast(e.message, 'error'))
+  );
   const lockBtn = Object.assign(document.createElement('button'), {
     type: 'button',
     className: 'btn btn-white btn-sm',
@@ -334,7 +249,8 @@ export async function renderSuperAdminDashboard(container, publicConfig, callbac
     setSuperAdminToken(null);
     renderSuperAdminDashboard(container, publicConfig, callbacks);
   });
-  elevatedBar.append(eLeft, lockBtn);
+  eActions.append(bundleBtn, lockBtn);
+  elevatedBar.append(eLeft, eActions);
   container.appendChild(elevatedBar);
 
   const tickElevated = () => {
@@ -347,7 +263,7 @@ export async function renderSuperAdminDashboard(container, publicConfig, callbac
       return;
     }
     const sec = Math.ceil(ms / 1000);
-    eTimer.textContent = `Token held in memory only · expires in ${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+    eTimer.textContent = `Signed JWT in memory · expires in ${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
   };
   tickElevated();
   countdownTimer = setInterval(tickElevated, 1000);
@@ -358,264 +274,35 @@ export async function renderSuperAdminDashboard(container, publicConfig, callbac
   kpiRow.style.marginTop = '1rem';
   container.appendChild(kpiRow);
 
-  // Main 2-column grid
-  const grid = document.createElement('div');
-  grid.className = 'admin-grid';
-  grid.style.marginTop = '1.15rem';
-  const leftCol = document.createElement('div');
-  leftCol.className = 'stack-md';
-  const rightCol = document.createElement('div');
-  rightCol.className = 'stack-md';
+  // Sub-tab bar
+  const subBar = document.createElement('div');
+  subBar.className = 'pill-filter-row';
+  subBar.style.marginTop = '1rem';
+  const subContent = document.createElement('div');
+  subContent.className = 'stack-md';
+  subContent.style.marginTop = '1rem';
 
-  // --- LEFT 1: Audit Trail dense monospace table ---
-  const auditCard = document.createElement('section');
-  auditCard.className = 'card stack-sm';
-  const aTop = document.createElement('div');
-  aTop.className = 'list-card-top';
-  const aTitle = document.createElement('h2');
-  aTitle.textContent = 'Audit trail';
-  const aTools = document.createElement('div');
-  aTools.className = 'range-btn-group';
-  const actFilter = document.createElement('select');
-  actFilter.className = 'input';
-  actFilter.style.width = 'auto';
-  actFilter.style.minHeight = '34px';
-  [
-    ['', 'All actions'],
-    ['USER_REGISTERED', 'USER_REGISTERED'],
-    ['LOGIN_FAILED', 'LOGIN_FAILED'],
-    ['SUPERADMIN', 'SUPERADMIN_*'],
-    ['DOCTOR', 'DOCTOR_*'],
-    ['CONFIG', 'CONFIG_*'],
-    ['SYSTEM', 'SYSTEM_*'],
-  ].forEach(([v, l]) => {
-    const o = document.createElement('option');
-    o.value = v;
-    o.textContent = l;
-    actFilter.appendChild(o);
-  });
-  const actorIn = Object.assign(document.createElement('input'), {
-    className: 'input',
-    placeholder: 'Actor',
-    type: 'search',
-  });
-  actorIn.style.width = '120px';
-  actorIn.style.minHeight = '34px';
-  const dateFilter = Object.assign(document.createElement('input'), {
-    className: 'input',
-    type: 'date',
-  });
-  dateFilter.style.width = 'auto';
-  dateFilter.style.minHeight = '34px';
-  const csvBtn = Object.assign(document.createElement('button'), {
-    type: 'button',
-    className: 'range-btn',
-    textContent: 'Export CSV',
-  });
-  aTools.append(actFilter, actorIn, dateFilter, csvBtn);
-  aTop.append(aTitle, aTools);
-
-  const auditWrap = document.createElement('div');
-  auditWrap.className = 'dense-table-wrap';
-  auditCard.append(aTop, auditWrap);
-
-  // --- LEFT 2: System Configuration with Review & Save diff + Rollback ---
-  const cfgCard = document.createElement('section');
-  cfgCard.className = 'card stack-sm';
-  const cfgTitle = document.createElement('h2');
-  cfgTitle.textContent = 'System configuration';
-  const cfgForm = document.createElement('form');
-  cfgForm.className = 'stack-sm';
-  cfgCard.append(cfgTitle, cfgForm);
-
-  leftCol.append(auditCard, cfgCard);
-
-  // --- RIGHT 1: Security Alerts ---
-  const alertCard = document.createElement('section');
-  alertCard.className = 'alert-amber-card';
-  const alTitle = document.createElement('h3');
-  alTitle.textContent = 'Security alerts';
-  const alBody = document.createElement('p');
-  alBody.textContent = 'Scanning recent activity...';
-  const reviewBtn = Object.assign(document.createElement('button'), {
-    type: 'button',
-    className: 'btn btn-secondary btn-block',
-    textContent: 'Review accounts',
-  });
-  reviewBtn.addEventListener('click', openUserManagementDrawer);
-  alertCard.append(alTitle, alBody, reviewBtn);
-
-  // --- RIGHT 2: Roles & Access ---
-  const rolesCard = document.createElement('section');
-  rolesCard.className = 'card stack-xs';
-  const roTitle = document.createElement('h3');
-  roTitle.textContent = 'Roles & access';
-  rolesCard.appendChild(roTitle);
-  [
-    ['Patient', 'Book, view own records'],
-    ['Doctor', 'Agenda, notes'],
-    ['Admin', 'Doctors, leave'],
-    ['Super Admin', 'Config, audit'],
-  ].forEach(([r, d]) => {
-    const row = document.createElement('div');
-    row.className = 'snapshot-row';
-    const rs = document.createElement('span');
-    rs.textContent = r;
-    const ds = document.createElement('strong');
-    ds.textContent = d;
-    row.append(rs, ds);
-    rolesCard.appendChild(row);
-  });
-
-  // --- RIGHT 3: Maintenance Actions ---
-  const maintCard = document.createElement('section');
-  maintCard.className = 'card stack-xs';
-  const mTitle = document.createElement('h3');
-  mTitle.textContent = 'Maintenance actions';
-  const cleanupBtn = Object.assign(document.createElement('button'), {
-    type: 'button',
-    className: 'btn btn-secondary btn-block',
-    textContent: 'Cleanup expired holds',
-  });
-  const retryOutboxBtn = Object.assign(document.createElement('button'), {
-    type: 'button',
-    className: 'btn btn-secondary btn-block',
-    textContent: 'Retry pending outbox',
-  });
-  const sessionsBtn = Object.assign(document.createElement('button'), {
-    type: 'button',
-    className: 'btn btn-secondary btn-block',
-    textContent: 'Active sessions',
-  });
-  maintCard.append(mTitle, cleanupBtn, retryOutboxBtn, sessionsBtn);
-
-  if (publicConfig?.demoMode) {
-    const resetDemoBtn = Object.assign(document.createElement('button'), {
-      type: 'button',
-      className: 'btn btn-danger-outline btn-block',
-      textContent: 'Reset demo data',
+  const subTabs = [
+    ['ops', 'Operations & Kill-Switches'],
+    ['users', 'Users, GDPR & Sessions'],
+    ['security', 'Security & Audit Trail'],
+  ];
+  subTabs.forEach(([id, label]) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = `pill-filter ${activeSubTab === id ? 'active' : ''}`;
+    b.textContent = label;
+    b.addEventListener('click', () => {
+      activeSubTab = id;
+      subBar
+        .querySelectorAll('.pill-filter')
+        .forEach((btn) => btn.classList.toggle('active', btn === b));
+      renderActiveSubTab();
     });
-    resetDemoBtn.addEventListener('click', async () => {
-      setButtonLoading(resetDemoBtn, true, 'Resetting...');
-      try {
-        const res = await apiFetch('/superadmin/demo-reset', {
-          method: 'POST',
-          useSuperAdmin: true,
-        });
-        showToast(res.message, 'success');
-        await Promise.all([loadOverview(), loadLogs()]);
-      } catch (err) {
-        showToast(err.message, 'error');
-      } finally {
-        setButtonLoading(resetDemoBtn, false);
-      }
-    });
-    maintCard.appendChild(resetDemoBtn);
-  }
-
-  sessionsBtn.addEventListener('click', async () => {
-    const wrap = document.createElement('div');
-    wrap.className = 'stack-sm';
-    wrap.appendChild(createSkeletonList(2));
-    openSideDrawer('Active refresh sessions', wrap);
-    try {
-      const { sessions } = await apiFetch('/superadmin/sessions', { useSuperAdmin: true });
-      wrap.replaceChildren();
-      if (!sessions.length) {
-        wrap.appendChild(
-          Object.assign(document.createElement('p'), {
-            className: 'muted',
-            textContent: 'No active sessions.',
-          })
-        );
-        return;
-      }
-      sessions.forEach((s) => {
-        const c = document.createElement('div');
-        c.className = 'list-card list-card-top';
-        const info = document.createElement('div');
-        info.append(
-          Object.assign(document.createElement('strong'), { textContent: `${s.name} (${s.role})` }),
-          Object.assign(document.createElement('div'), {
-            className: 'meta-line',
-            textContent: s.email,
-          })
-        );
-        const revBtn = Object.assign(document.createElement('button'), {
-          type: 'button',
-          className: 'btn btn-danger-outline btn-sm',
-          textContent: 'Revoke',
-        });
-        revBtn.addEventListener('click', async () => {
-          await apiFetch(`/superadmin/sessions/${s.id}/revoke`, {
-            method: 'POST',
-            useSuperAdmin: true,
-          });
-          c.remove();
-          showToast('Session revoked.', 'info');
-        });
-        c.append(info, revBtn);
-        wrap.appendChild(c);
-      });
-    } catch (err) {
-      wrap.replaceChildren();
-      showToast(err.message, 'error');
-    }
+    subBar.appendChild(b);
   });
 
-  rightCol.append(alertCard, rolesCard, maintCard);
-  grid.append(leftCol, rightCol);
-  container.appendChild(grid);
-
-  cleanupBtn.addEventListener('click', async () => {
-    setButtonLoading(cleanupBtn, true, 'Cleaning...');
-    try {
-      const res = await apiFetch('/superadmin/cleanup-expired-holds', {
-        method: 'POST',
-        useSuperAdmin: true,
-      });
-      showToast(res.message, 'success');
-      await Promise.all([loadOverview(), loadLogs()]);
-    } catch (err) {
-      showToast(err.message, 'error');
-    } finally {
-      setButtonLoading(cleanupBtn, false);
-    }
-  });
-
-  retryOutboxBtn.addEventListener('click', async () => {
-    setButtonLoading(retryOutboxBtn, true, 'Processing...');
-    try {
-      const res = await apiFetch('/superadmin/outbox/retry', {
-        method: 'POST',
-        useSuperAdmin: true,
-      });
-      logClientActivity('Retried pending outbox messages');
-      showToast(res.message, 'success');
-      await Promise.all([loadOverview(), loadLogs()]);
-    } catch (err) {
-      showToast(err.message, 'error');
-    } finally {
-      setButtonLoading(retryOutboxBtn, false);
-    }
-  });
-
-  csvBtn.addEventListener('click', () => {
-    const qs = new URLSearchParams({ exportFormat: 'csv' });
-    if (actFilter.value) qs.set('action', actFilter.value);
-    if (actorIn.value.trim()) qs.set('actor', actorIn.value.trim());
-    if (dateFilter.value) {
-      qs.set('startDate', dateFilter.value);
-      qs.set('endDate', dateFilter.value);
-    }
-    downloadAuthenticatedFile(
-      `/superadmin/audit-logs?${qs.toString()}`,
-      'pulsecare-audit-logs.csv',
-      {
-        useSuperAdmin: true,
-      }
-    ).catch((e) => showToast(e.message, 'error'));
-  });
+  container.append(subBar, subContent);
 
   async function loadOverview() {
     const data = await apiFetch('/superadmin/overview', { useSuperAdmin: true });
@@ -640,69 +327,208 @@ export async function renderSuperAdminDashboard(container, publicConfig, callbac
     });
   }
 
-  async function loadAlerts() {
-    try {
-      const { alerts } = await apiFetch('/superadmin/alerts', { useSuperAdmin: true });
-      if (!alerts.length) {
-        alBody.textContent = 'No suspicious sign-ups or failed login spikes detected.';
-      } else {
-        alBody.textContent = alerts.map((a) => a.detail).join(' ');
-      }
-    } catch {
-      alBody.textContent = 'Alert check unavailable.';
-    }
-  }
+  async function renderOpsTab() {
+    subContent.replaceChildren(createSkeletonList(3));
+    const [cfgRes, liveRes, outboxRes] = await Promise.all([
+      apiFetch('/superadmin/system-config', { useSuperAdmin: true }),
+      apiFetch('/superadmin/appointments/live', { useSuperAdmin: true }),
+      apiFetch('/superadmin/outbox', { useSuperAdmin: true }),
+    ]);
+    subContent.replaceChildren();
 
-  async function loadLogs() {
-    const qs = new URLSearchParams({ limit: '20' });
-    if (actFilter.value) qs.set('action', actFilter.value);
-    if (actorIn.value.trim()) qs.set('actor', actorIn.value.trim());
-    if (dateFilter.value) {
-      qs.set('startDate', dateFilter.value);
-      qs.set('endDate', dateFilter.value);
-    }
-    const data = await apiFetch(`/superadmin/audit-logs?${qs.toString()}`, { useSuperAdmin: true });
-    auditWrap.replaceChildren();
-    const table = document.createElement('table');
-    table.className = 'dense-table';
-    const thead = document.createElement('thead');
-    const hr = document.createElement('tr');
-    ['Time', 'Action', 'Actor'].forEach((lbl) => {
-      const th = document.createElement('th');
-      th.textContent = lbl;
-      hr.appendChild(th);
-    });
-    thead.appendChild(hr);
-    table.appendChild(thead);
-    const tbody = document.createElement('tbody');
-    (data.logs || []).forEach((l) => {
-      const tr = document.createElement('tr');
-      const tdT = document.createElement('td');
-      tdT.className = 'mono-cell';
-      tdT.textContent = new Date(l.created_at).toLocaleTimeString([], {
-        hour: '2-digit',
-        minute: '2-digit',
-        hour12: false,
+    const grid = document.createElement('div');
+    grid.className = 'admin-grid';
+    const leftCol = document.createElement('div');
+    leftCol.className = 'stack-md';
+    const rightCol = document.createElement('div');
+    rightCol.className = 'stack-md';
+
+    // 1. Live Appointments & Holds Override Table
+    const liveCard = document.createElement('section');
+    liveCard.className = 'card stack-sm';
+    const liveHead = document.createElement('div');
+    liveHead.className = 'list-card-top';
+    liveHead.append(
+      Object.assign(document.createElement('h2'), {
+        textContent: 'Live appointments & active holds override',
+      }),
+      Object.assign(document.createElement('span'), {
+        className: 'badge badge-amber',
+        textContent: `${liveRes.appointments.length} active`,
+      })
+    );
+    const liveWrap = document.createElement('div');
+    liveWrap.className = 'dense-table-wrap';
+    if (!liveRes.appointments.length) {
+      liveWrap.appendChild(
+        Object.assign(document.createElement('p'), {
+          className: 'muted',
+          textContent: 'No active holds or confirmed appointments.',
+        })
+      );
+    } else {
+      const tbl = document.createElement('table');
+      tbl.className = 'dense-table';
+      const th = document.createElement('thead');
+      const hr = document.createElement('tr');
+      ['Patient', 'Doctor', 'Slot', 'Status', 'Override'].forEach((t) => {
+        hr.appendChild(Object.assign(document.createElement('th'), { textContent: t }));
       });
-      const tdA = document.createElement('td');
-      const tag = document.createElement('span');
-      tag.className = `action-tag ${actionTone(l.action)}`;
-      tag.textContent = l.action;
-      tdA.appendChild(tag);
-      const tdAc = document.createElement('td');
-      tdAc.className = 'mono-cell';
-      tdAc.textContent = l.actor_name || l.actor_role;
-      tr.append(tdT, tdA, tdAc);
-      tbody.appendChild(tr);
-    });
-    table.appendChild(tbody);
-    auditWrap.appendChild(table);
-  }
+      th.appendChild(hr);
+      tbl.appendChild(th);
+      const tb = document.createElement('tbody');
+      liveRes.appointments.forEach((a) => {
+        const tr = document.createElement('tr');
+        const tdP = document.createElement('td');
+        tdP.textContent = a.patientName;
+        const tdD = document.createElement('td');
+        tdD.textContent = a.doctorName;
+        const tdS = document.createElement('td');
+        tdS.className = 'mono-cell';
+        tdS.textContent = formatLocalDateTime(a.slot_start);
+        const tdSt = document.createElement('td');
+        const sb = document.createElement('span');
+        sb.className = `badge status-${a.status}`;
+        sb.textContent = a.status.toUpperCase();
+        tdSt.appendChild(sb);
+        const tdAct = document.createElement('td');
+        const fcBtn = Object.assign(document.createElement('button'), {
+          type: 'button',
+          className: 'btn btn-danger-outline btn-sm',
+          textContent: 'Force cancel',
+        });
+        fcBtn.addEventListener('click', async () => {
+          const ok = await showConfirmDialog({
+            title: 'Force-cancel appointment?',
+            message: `Override and cancel ${a.patientName} (${a.status}) with ${a.doctorName}?`,
+            confirmLabel: 'Force cancel',
+            danger: true,
+          });
+          if (!ok) return;
+          await apiFetch(`/superadmin/appointments/${a.id}/force-cancel`, {
+            method: 'POST',
+            useSuperAdmin: true,
+          });
+          showToast('Appointment force-cancelled.', 'info');
+          loadOverview();
+          renderOpsTab();
+        });
+        tdAct.appendChild(fcBtn);
+        tr.append(tdP, tdD, tdS, tdSt, tdAct);
+        tb.appendChild(tr);
+      });
+      tbl.appendChild(tb);
+      liveWrap.appendChild(tbl);
+    }
+    liveCard.append(liveHead, liveWrap);
 
-  async function loadConfig() {
-    const { config } = await apiFetch('/superadmin/system-config', { useSuperAdmin: true });
+    // 2. Outbox Queue Inspector
+    const obCard = document.createElement('section');
+    obCard.className = 'card stack-sm';
+    const obHead = document.createElement('div');
+    obHead.className = 'list-card-top';
+    obHead.append(
+      Object.assign(document.createElement('h2'), { textContent: 'Transactional outbox queue' })
+    );
+    const retryAllBtn = Object.assign(document.createElement('button'), {
+      type: 'button',
+      className: 'btn btn-secondary btn-sm',
+      textContent: 'Process pending now',
+    });
+    retryAllBtn.addEventListener('click', async () => {
+      setButtonLoading(retryAllBtn, true, 'Running...');
+      try {
+        const r = await apiFetch('/superadmin/outbox/retry', {
+          method: 'POST',
+          useSuperAdmin: true,
+        });
+        showToast(r.message, 'success');
+        loadOverview();
+        renderOpsTab();
+      } finally {
+        setButtonLoading(retryAllBtn, false);
+      }
+    });
+    obHead.appendChild(retryAllBtn);
+
+    const obWrap = document.createElement('div');
+    obWrap.className = 'dense-table-wrap';
+    if (!outboxRes.events.length) {
+      obWrap.appendChild(
+        Object.assign(document.createElement('p'), {
+          className: 'muted',
+          textContent: 'Outbox is empty.',
+        })
+      );
+    } else {
+      const tbl = document.createElement('table');
+      tbl.className = 'dense-table';
+      const th = document.createElement('thead');
+      const hr = document.createElement('tr');
+      ['Event', 'Status', 'Attempts', 'Error', 'Action'].forEach((t) => {
+        hr.appendChild(Object.assign(document.createElement('th'), { textContent: t }));
+      });
+      th.appendChild(hr);
+      tbl.appendChild(th);
+      const tb = document.createElement('tbody');
+      outboxRes.events.slice(0, 12).forEach((ev) => {
+        const tr = document.createElement('tr');
+        const tdE = Object.create
+          ? Object.assign(document.createElement('td'), {
+              className: 'mono-cell',
+              textContent: ev.type,
+            })
+          : null;
+        const tdS = document.createElement('td');
+        const sb = document.createElement('span');
+        sb.className = `action-tag ${ev.status === 'processed' ? 'ok' : ev.status === 'dead' || ev.status === 'failed' ? 'danger' : 'warn'}`;
+        sb.textContent = ev.status.toUpperCase();
+        tdS.appendChild(sb);
+        const tdA = Object.assign(document.createElement('td'), {
+          className: 'mono-cell',
+          textContent: `${ev.attempts}/${ev.max_attempts}`,
+        });
+        const tdErr = Object.assign(document.createElement('td'), {
+          className: 'meta-line',
+          textContent: ev.last_error ? ev.last_error.slice(0, 48) : '—',
+        });
+        const tdAct = document.createElement('td');
+        if (ev.status !== 'processed') {
+          const rq = Object.assign(document.createElement('button'), {
+            type: 'button',
+            className: 'btn btn-secondary btn-sm',
+            textContent: 'Requeue',
+          });
+          rq.addEventListener('click', async () => {
+            await apiFetch(`/superadmin/outbox/${ev.id}/requeue`, {
+              method: 'POST',
+              useSuperAdmin: true,
+            });
+            showToast('Outbox event requeued.', 'success');
+            renderOpsTab();
+          });
+          tdAct.appendChild(rq);
+        } else {
+          tdAct.textContent = '—';
+        }
+        tr.append(tdE, tdS, tdA, tdErr, tdAct);
+        tb.appendChild(tr);
+      });
+      tbl.appendChild(tb);
+      obWrap.appendChild(tbl);
+    }
+    obCard.append(obHead, obWrap);
+
+    // 3. System Config
+    const cfgCard = document.createElement('section');
+    cfgCard.className = 'card stack-sm';
+    cfgCard.appendChild(
+      Object.assign(document.createElement('h2'), { textContent: 'System configuration' })
+    );
+    const cfgForm = document.createElement('form');
+    cfgForm.className = 'stack-sm';
+    const config = cfgRes.config;
     let snapshot = { ...config };
-    cfgForm.replaceChildren();
     const pGrid = document.createElement('div');
     pGrid.className = 'provision-grid';
     const fields = [
@@ -716,104 +542,573 @@ export async function renderSuperAdminDashboard(container, publicConfig, callbac
     fields.forEach(([key, label]) => {
       const wrap = document.createElement('label');
       wrap.className = 'stack-xs';
-      const span = document.createElement('span');
-      span.className = 'rx-col-label';
-      span.textContent = label;
-      const input = Object.assign(document.createElement('input'), {
-        type: 'number',
-        className: 'input',
-        name: key,
-        value: String(config[key] ?? ''),
-      });
-      wrap.append(span, input);
+      wrap.append(
+        Object.assign(document.createElement('span'), {
+          className: 'rx-col-label',
+          textContent: label,
+        }),
+        Object.assign(document.createElement('input'), {
+          type: 'number',
+          className: 'input',
+          name: key,
+          value: String(config[key] ?? ''),
+        })
+      );
       pGrid.appendChild(wrap);
     });
-
-    const annWrap = document.createElement('label');
-    annWrap.className = 'stack-xs';
-    const annLbl = document.createElement('span');
-    annLbl.className = 'rx-col-label';
-    annLbl.textContent = 'Clinic-wide announcement banner (optional)';
     const annIn = Object.assign(document.createElement('input'), {
       className: 'input',
       name: 'announcement_text',
-      placeholder: 'e.g. Clinic closed Sunday for annual maintenance',
+      placeholder: 'Clinic-wide announcement banner (optional)',
       value: config.announcement_text || '',
     });
-    annWrap.append(annLbl, annIn);
-
-    const foot = document.createElement('div');
-    foot.className = 'list-card-top';
-    const maintWrap = document.createElement('label');
-    maintWrap.className = 'checkbox-row';
     const maintCb = Object.assign(document.createElement('input'), {
       type: 'checkbox',
       name: 'system_maintenance_mode',
       checked: Boolean(config.system_maintenance_mode),
     });
-    const maintText = document.createElement('span');
-    maintText.textContent = 'Maintenance mode (pause new bookings)';
-    maintWrap.append(maintCb, maintText);
+    const maintWrap = document.createElement('label');
+    maintWrap.className = 'checkbox-row';
+    maintWrap.append(maintCb, document.createTextNode('Maintenance mode (pause all new bookings)'));
     const saveBtn = Object.assign(document.createElement('button'), {
       type: 'submit',
       className: 'btn btn-primary',
       textContent: 'Review & save',
     });
+    const foot = document.createElement('div');
+    foot.className = 'list-card-top';
     foot.append(maintWrap, saveBtn);
-
-    cfgForm.append(pGrid, annWrap, foot);
+    cfgForm.append(pGrid, annIn, foot);
     cfgForm.onsubmit = async (e) => {
       e.preventDefault();
       const nextCfg = {};
       fields.forEach(([key]) => {
         nextCfg[key] = Number(cfgForm.elements[key].value);
       });
-      nextCfg.system_maintenance_mode = Boolean(cfgForm.elements.system_maintenance_mode.checked);
+      nextCfg.system_maintenance_mode = Boolean(maintCb.checked);
       nextCfg.announcement_text = annIn.value.trim() || null;
-
-      const confirmed = await showConfigDiffModal(snapshot, nextCfg);
-      if (!confirmed) return;
-
-      const previous = { ...snapshot };
-      setButtonLoading(saveBtn, true, 'Saving...');
-      try {
-        await apiFetch('/superadmin/system-config', {
-          method: 'PATCH',
-          useSuperAdmin: true,
-          body: nextCfg,
-        });
-        snapshot = { ...nextCfg };
-        logClientActivity('Updated persisted SystemConfig');
-        showToast('System configuration saved.', 'success', 8000, {
-          undoLabel: 'Rollback',
-          onUndo: async () => {
-            await apiFetch('/superadmin/system-config', {
-              method: 'PATCH',
-              useSuperAdmin: true,
-              body: previous,
-            });
-            showToast('Rolled back to previous config.', 'info');
-            loadConfig();
-          },
-        });
-      } catch (err) {
-        showToast(err.message, 'error');
-      } finally {
-        setButtonLoading(saveBtn, false);
-      }
+      const ok = await showConfigDiffModal(snapshot, nextCfg);
+      if (!ok) return;
+      const prev = { ...snapshot };
+      await apiFetch('/superadmin/system-config', {
+        method: 'PATCH',
+        useSuperAdmin: true,
+        body: nextCfg,
+      });
+      snapshot = { ...nextCfg };
+      showToast('System config saved.', 'success', 8000, {
+        undoLabel: 'Rollback',
+        onUndo: async () => {
+          await apiFetch('/superadmin/system-config', {
+            method: 'PATCH',
+            useSuperAdmin: true,
+            body: prev,
+          });
+          showToast('Rolled back config.', 'info');
+          renderOpsTab();
+        },
+      });
     };
+    cfgCard.appendChild(cfgForm);
+
+    leftCol.append(liveCard, obCard, cfgCard);
+
+    // RIGHT: Emergency Kill-Switches & Maintenance
+    const killCard = document.createElement('section');
+    killCard.className = 'alert-amber-card';
+    killCard.append(
+      Object.assign(document.createElement('h3'), { textContent: 'Emergency kill-switches' }),
+      Object.assign(document.createElement('p'), {
+        textContent: 'Immediate platform-wide controls unavailable to standard Admins.',
+      })
+    );
+    const toggleMaintBtn = Object.assign(document.createElement('button'), {
+      type: 'button',
+      className: config.system_maintenance_mode
+        ? 'btn btn-primary btn-block'
+        : 'btn btn-danger-outline btn-block',
+      textContent: config.system_maintenance_mode
+        ? 'Resume bookings (exit maintenance)'
+        : 'Pause all bookings (Maintenance Mode)',
+    });
+    toggleMaintBtn.addEventListener('click', async () => {
+      const nextMode = !config.system_maintenance_mode;
+      await apiFetch('/superadmin/system-config', {
+        method: 'PATCH',
+        useSuperAdmin: true,
+        body: { system_maintenance_mode: nextMode },
+      });
+      showToast(
+        nextMode ? 'Maintenance mode enabled — new bookings blocked (503).' : 'Bookings resumed.',
+        'warning'
+      );
+      renderOpsTab();
+    });
+
+    const revokeAllBtn = Object.assign(document.createElement('button'), {
+      type: 'button',
+      className: 'btn btn-danger-outline btn-block',
+      textContent: 'Revoke ALL user sessions',
+    });
+    revokeAllBtn.addEventListener('click', async () => {
+      const ok = await showConfirmDialog({
+        title: 'Revoke all active sessions?',
+        message: 'Every other user will be forced to re-authenticate on their next token refresh.',
+        confirmLabel: 'Revoke all',
+        danger: true,
+      });
+      if (!ok) return;
+      const res = await apiFetch('/superadmin/sessions/revoke-all', {
+        method: 'POST',
+        useSuperAdmin: true,
+      });
+      showToast(res.message, 'info');
+    });
+    killCard.append(toggleMaintBtn, revokeAllBtn);
+
+    const maintCard = document.createElement('section');
+    maintCard.className = 'card stack-xs';
+    maintCard.appendChild(
+      Object.assign(document.createElement('h3'), { textContent: 'Database maintenance' })
+    );
+    const cleanupBtn = Object.assign(document.createElement('button'), {
+      type: 'button',
+      className: 'btn btn-secondary btn-block',
+      textContent: 'Cleanup expired holds',
+    });
+    cleanupBtn.addEventListener('click', async () => {
+      const res = await apiFetch('/superadmin/cleanup-expired-holds', {
+        method: 'POST',
+        useSuperAdmin: true,
+      });
+      showToast(res.message, 'success');
+      loadOverview();
+    });
+    maintCard.appendChild(cleanupBtn);
+
+    if (publicConfig?.demoMode) {
+      const resetBtn = Object.assign(document.createElement('button'), {
+        type: 'button',
+        className: 'btn btn-danger-outline btn-block',
+        textContent: 'Reset demo data to baseline',
+      });
+      resetBtn.addEventListener('click', async () => {
+        const res = await apiFetch('/superadmin/demo-reset', {
+          method: 'POST',
+          useSuperAdmin: true,
+        });
+        showToast(res.message, 'success');
+        loadOverview();
+        renderOpsTab();
+      });
+      maintCard.appendChild(resetBtn);
+    }
+
+    rightCol.append(killCard, maintCard);
+    grid.append(leftCol, rightCol);
+    subContent.appendChild(grid);
   }
 
-  actFilter.addEventListener('change', loadLogs);
-  dateFilter.addEventListener('change', loadLogs);
-  let actorTimer;
-  actorIn.addEventListener('input', () => {
-    clearTimeout(actorTimer);
-    actorTimer = setTimeout(loadLogs, 300);
-  });
+  async function renderUsersTab() {
+    subContent.replaceChildren(createSkeletonList(3));
+    const [usersRes, sessRes] = await Promise.all([
+      apiFetch('/superadmin/users', { useSuperAdmin: true }),
+      apiFetch('/superadmin/sessions', { useSuperAdmin: true }),
+    ]);
+    subContent.replaceChildren();
+
+    const usersCard = document.createElement('section');
+    usersCard.className = 'card stack-sm';
+    const top = document.createElement('div');
+    top.className = 'list-card-top';
+    top.appendChild(
+      Object.assign(document.createElement('h2'), { textContent: 'Users, Roles & GDPR Erasure' })
+    );
+    const search = Object.assign(document.createElement('input'), {
+      type: 'search',
+      className: 'input',
+      placeholder: 'Search name or email',
+    });
+    search.style.width = '220px';
+    search.style.minHeight = '36px';
+    top.appendChild(search);
+
+    const wrap = document.createElement('div');
+    wrap.className = 'dense-table-wrap';
+
+    const drawUsers = () => {
+      wrap.replaceChildren();
+      const q = search.value.trim().toLowerCase();
+      const list = usersRes.users.filter(
+        (u) => !q || u.name.toLowerCase().includes(q) || u.email.toLowerCase().includes(q)
+      );
+      const tbl = document.createElement('table');
+      tbl.className = 'dense-table';
+      const th = document.createElement('thead');
+      const hr = document.createElement('tr');
+      ['User', 'Role', 'Status', 'Appts', 'Governance Actions'].forEach((t) =>
+        hr.appendChild(Object.assign(document.createElement('th'), { textContent: t }))
+      );
+      th.appendChild(hr);
+      tbl.appendChild(th);
+      const tb = document.createElement('tbody');
+      list.forEach((u) => {
+        const tr = document.createElement('tr');
+        const tdU = document.createElement('td');
+        tdU.append(
+          Object.assign(document.createElement('strong'), { textContent: u.name }),
+          Object.assign(document.createElement('div'), {
+            className: 'meta-line',
+            textContent: u.email,
+          })
+        );
+
+        const tdR = document.createElement('td');
+        const rSel = document.createElement('select');
+        rSel.className = 'input';
+        rSel.style.width = 'auto';
+        rSel.style.minHeight = '32px';
+        ['patient', 'doctor', 'admin'].forEach((r) => {
+          const o = document.createElement('option');
+          o.value = r;
+          o.textContent = r;
+          if (u.role === r) o.selected = true;
+          rSel.appendChild(o);
+        });
+        rSel.addEventListener('change', async () => {
+          try {
+            await apiFetch(`/superadmin/users/${u.id}/role`, {
+              method: 'PATCH',
+              useSuperAdmin: true,
+              body: { role: rSel.value },
+            });
+            showToast(`Changed ${u.email} role to ${rSel.value}.`, 'success');
+          } catch (err) {
+            showToast(err.message, 'error');
+            renderUsersTab();
+          }
+        });
+        tdR.appendChild(rSel);
+
+        const tdS = document.createElement('td');
+        const pill = document.createElement('span');
+        pill.className = `status-dot-pill ${u.suspended ? 'dot-inactive' : 'dot-active'}`;
+        pill.textContent = u.suspended ? 'Suspended' : 'Active';
+        tdS.appendChild(pill);
+
+        const tdA = Object.assign(document.createElement('td'), {
+          textContent: String(u.appointments),
+        });
+
+        const tdAct = document.createElement('td');
+        const grp = document.createElement('div');
+        grp.className = 'btn-group';
+        const resetBtn = Object.assign(document.createElement('button'), {
+          type: 'button',
+          className: 'btn btn-secondary btn-sm',
+          textContent: 'Reset pwd',
+        });
+        resetBtn.addEventListener('click', async () => {
+          const res = await apiFetch(`/superadmin/users/${u.id}/reset-password`, {
+            method: 'POST',
+            useSuperAdmin: true,
+          });
+          showToast(`Temp password for ${u.email}: ${res.tempPassword}`, 'warning', 15_000);
+        });
+        const susBtn = Object.assign(document.createElement('button'), {
+          type: 'button',
+          className: u.suspended ? 'btn btn-secondary btn-sm' : 'btn btn-danger-outline btn-sm',
+          textContent: u.suspended ? 'Restore' : 'Suspend',
+        });
+        susBtn.addEventListener('click', async () => {
+          try {
+            await apiFetch(`/superadmin/users/${u.id}/status`, {
+              method: 'PATCH',
+              useSuperAdmin: true,
+              body: { suspended: !u.suspended },
+            });
+            showToast(u.suspended ? 'Account restored.' : 'Account suspended.', 'info');
+            renderUsersTab();
+          } catch (err) {
+            showToast(err.message, 'error');
+          }
+        });
+        const anonBtn = Object.assign(document.createElement('button'), {
+          type: 'button',
+          className: 'btn btn-danger-outline btn-sm',
+          textContent: 'Anonymize',
+        });
+        anonBtn.addEventListener('click', async () => {
+          const ok = await showConfirmDialog({
+            title: `GDPR Anonymize ${u.email}?`,
+            message:
+              'Irreversibly scrubs name, email, allergies, and revokes all sessions while preserving audit integrity.',
+            confirmLabel: 'Anonymize PII',
+            danger: true,
+          });
+          if (!ok) return;
+          try {
+            await apiFetch(`/superadmin/users/${u.id}/anonymize`, {
+              method: 'POST',
+              useSuperAdmin: true,
+            });
+            showToast('User PII anonymized.', 'info');
+            renderUsersTab();
+          } catch (err) {
+            showToast(err.message, 'error');
+          }
+        });
+        grp.append(resetBtn, susBtn, anonBtn);
+        tdAct.appendChild(grp);
+        tr.append(tdU, tdR, tdS, tdA, tdAct);
+        tb.appendChild(tr);
+      });
+      tbl.appendChild(tb);
+      wrap.appendChild(tbl);
+    };
+    search.addEventListener('input', drawUsers);
+    drawUsers();
+    usersCard.append(top, wrap);
+
+    // Active Refresh Sessions Card
+    const sessCard = document.createElement('section');
+    sessCard.className = 'card stack-sm';
+    sessCard.appendChild(
+      Object.assign(document.createElement('h2'), {
+        textContent: `Active refresh sessions (${sessRes.sessions.length})`,
+      })
+    );
+    const sWrap = document.createElement('div');
+    sWrap.className = 'dense-table-wrap';
+    if (!sessRes.sessions.length) {
+      sWrap.appendChild(
+        Object.assign(document.createElement('p'), {
+          className: 'muted',
+          textContent: 'No active refresh tokens.',
+        })
+      );
+    } else {
+      const tbl = document.createElement('table');
+      tbl.className = 'dense-table';
+      const th = document.createElement('thead');
+      const hr = document.createElement('tr');
+      ['User', 'Role', 'Created', 'Action'].forEach((t) =>
+        hr.appendChild(Object.assign(document.createElement('th'), { textContent: t }))
+      );
+      th.appendChild(hr);
+      tbl.appendChild(th);
+      const tb = document.createElement('tbody');
+      sessRes.sessions.slice(0, 15).forEach((s) => {
+        const tr = document.createElement('tr');
+        const tdU = Object.assign(document.createElement('td'), {
+          textContent: `${s.name} (${s.email})`,
+        });
+        const tdR = Object.assign(document.createElement('td'), {
+          className: 'mono-cell',
+          textContent: s.role,
+        });
+        const tdC = Object.assign(document.createElement('td'), {
+          className: 'mono-cell',
+          textContent: formatLocalDateTime(s.createdAt),
+        });
+        const tdAct = document.createElement('td');
+        const rev = Object.assign(document.createElement('button'), {
+          type: 'button',
+          className: 'btn btn-danger-outline btn-sm',
+          textContent: 'Revoke',
+        });
+        rev.addEventListener('click', async () => {
+          await apiFetch(`/superadmin/sessions/${s.id}/revoke`, {
+            method: 'POST',
+            useSuperAdmin: true,
+          });
+          showToast('Session revoked.', 'info');
+          renderUsersTab();
+        });
+        tdAct.appendChild(rev);
+        tr.append(tdU, tdR, tdC, tdAct);
+        tb.appendChild(tr);
+      });
+      tbl.appendChild(tb);
+      sWrap.appendChild(tbl);
+    }
+    sessCard.appendChild(sWrap);
+
+    subContent.append(usersCard, sessCard);
+  }
+
+  async function renderSecurityTab() {
+    subContent.replaceChildren(createSkeletonList(2));
+    const [alertsRes] = await Promise.all([
+      apiFetch('/superadmin/alerts', { useSuperAdmin: true }),
+    ]);
+    subContent.replaceChildren();
+
+    const alertCard = document.createElement('section');
+    alertCard.className = 'alert-amber-card';
+    alertCard.appendChild(
+      Object.assign(document.createElement('h3'), { textContent: 'Security alerts' })
+    );
+    alertCard.appendChild(
+      Object.assign(document.createElement('p'), {
+        textContent: alertsRes.alerts.length
+          ? alertsRes.alerts.map((a) => a.detail).join(' ')
+          : 'No suspicious sign-ups or failed login spikes detected.',
+      })
+    );
+
+    const auditCard = document.createElement('section');
+    auditCard.className = 'card stack-sm';
+    const aTop = document.createElement('div');
+    aTop.className = 'list-card-top';
+    aTop.appendChild(
+      Object.assign(document.createElement('h2'), { textContent: 'Immutable audit trail' })
+    );
+    const aTools = document.createElement('div');
+    aTools.className = 'range-btn-group';
+    const actFilter = document.createElement('select');
+    actFilter.className = 'input';
+    actFilter.style.width = 'auto';
+    actFilter.style.minHeight = '34px';
+    [
+      ['', 'All actions'],
+      ['USER_REGISTERED', 'USER_REGISTERED'],
+      ['LOGIN_FAILED', 'LOGIN_FAILED'],
+      ['SUPERADMIN', 'SUPERADMIN_*'],
+      ['DOCTOR', 'DOCTOR_*'],
+      ['USER_', 'USER_*'],
+      ['APPOINTMENT', 'APPOINTMENT_*'],
+      ['CONFIG', 'CONFIG_*'],
+    ].forEach(([v, l]) => {
+      const o = document.createElement('option');
+      o.value = v;
+      o.textContent = l;
+      actFilter.appendChild(o);
+    });
+    const actorIn = Object.assign(document.createElement('input'), {
+      className: 'input',
+      placeholder: 'Actor',
+      type: 'search',
+    });
+    actorIn.style.width = '140px';
+    actorIn.style.minHeight = '34px';
+    const dateFilter = Object.assign(document.createElement('input'), {
+      className: 'input',
+      type: 'date',
+    });
+    dateFilter.style.width = 'auto';
+    dateFilter.style.minHeight = '34px';
+    const csvBtn = Object.assign(document.createElement('button'), {
+      type: 'button',
+      className: 'range-btn',
+      textContent: 'Export CSV',
+    });
+    aTools.append(actFilter, actorIn, dateFilter, csvBtn);
+    aTop.appendChild(aTools);
+
+    const auditWrap = document.createElement('div');
+    auditWrap.className = 'dense-table-wrap';
+    auditCard.append(aTop, auditWrap);
+
+    async function drawLogs() {
+      const qs = new URLSearchParams({ limit: '30' });
+      if (actFilter.value) qs.set('action', actFilter.value);
+      if (actorIn.value.trim()) qs.set('actor', actorIn.value.trim());
+      if (dateFilter.value) {
+        qs.set('startDate', dateFilter.value);
+        qs.set('endDate', dateFilter.value);
+      }
+      const data = await apiFetch(`/superadmin/audit-logs?${qs.toString()}`, {
+        useSuperAdmin: true,
+      });
+      auditWrap.replaceChildren();
+      const tbl = document.createElement('table');
+      tbl.className = 'dense-table';
+      const th = document.createElement('thead');
+      const hr = document.createElement('tr');
+      ['Time', 'Action', 'Actor', 'Details'].forEach((t) =>
+        hr.appendChild(Object.assign(document.createElement('th'), { textContent: t }))
+      );
+      th.appendChild(hr);
+      tbl.appendChild(th);
+      const tb = document.createElement('tbody');
+      (data.logs || []).forEach((l) => {
+        const tr = document.createElement('tr');
+        const tdT = Object.assign(document.createElement('td'), {
+          className: 'mono-cell',
+          textContent: new Date(l.created_at).toLocaleTimeString([], {
+            hour: '2-digit',
+            minute: '2-digit',
+            hour12: false,
+          }),
+        });
+        const tdA = document.createElement('td');
+        const tag = document.createElement('span');
+        tag.className = `action-tag ${actionTone(l.action)}`;
+        tag.textContent = l.action;
+        tdA.appendChild(tag);
+        const tdAc = Object.assign(document.createElement('td'), {
+          className: 'mono-cell',
+          textContent: l.actor_name || l.actor_role,
+        });
+        const tdD = Object.assign(document.createElement('td'), {
+          className: 'meta-line',
+          textContent: l.details,
+        });
+        tr.append(tdT, tdA, tdAc, tdD);
+        tb.appendChild(tr);
+      });
+      tbl.appendChild(tb);
+      auditWrap.appendChild(tbl);
+    }
+
+    csvBtn.addEventListener('click', () => {
+      const qs = new URLSearchParams({ exportFormat: 'csv' });
+      if (actFilter.value) qs.set('action', actFilter.value);
+      if (actorIn.value.trim()) qs.set('actor', actorIn.value.trim());
+      if (dateFilter.value) {
+        qs.set('startDate', dateFilter.value);
+        qs.set('endDate', dateFilter.value);
+      }
+      downloadAuthenticatedFile(
+        `/superadmin/audit-logs?${qs.toString()}`,
+        'pulsecare-audit-logs.csv',
+        {
+          useSuperAdmin: true,
+        }
+      ).catch((e) => showToast(e.message, 'error'));
+    });
+
+    actFilter.addEventListener('change', drawLogs);
+    dateFilter.addEventListener('change', drawLogs);
+    let actorTimer;
+    actorIn.addEventListener('input', () => {
+      clearTimeout(actorTimer);
+      actorTimer = setTimeout(drawLogs, 300);
+    });
+
+    await drawLogs();
+    subContent.append(alertCard, auditCard);
+  }
+
+  async function renderActiveSubTab() {
+    try {
+      if (activeSubTab === 'ops') await renderOpsTab();
+      else if (activeSubTab === 'users') await renderUsersTab();
+      else await renderSecurityTab();
+    } catch (err) {
+      if (err.status === 401 || err.status === 403) {
+        stopCountdown();
+        setSuperAdminToken(null);
+        renderSuperAdminDashboard(container, publicConfig, callbacks);
+      } else {
+        showToast(err.message, 'error');
+      }
+    }
+  }
 
   try {
-    await Promise.all([loadOverview(), loadAlerts(), loadConfig(), loadLogs()]);
+    await Promise.all([loadOverview(), renderActiveSubTab()]);
   } catch (err) {
     if (err.status === 401 || err.status === 403) {
       stopCountdown();

@@ -636,3 +636,185 @@ export async function resetDemoData(req: AuthenticatedRequest, res: Response) {
 
   return res.json({ message: 'Demo data restored to clean baseline.' });
 }
+
+export async function anonymizeUser(req: AuthenticatedRequest, res: Response) {
+  const userId = String(req.params.id);
+  if (userId === req.user?.userId) {
+    throw new AppError('You cannot anonymize your own active admin account.', 400, 'SELF_ACTION');
+  }
+  const user = await prisma.user.findUnique({ where: { id: userId } });
+  if (!user) throw new AppError('User not found', 404, 'NOT_FOUND');
+
+  const redactedEmail = `redacted-${userId.slice(0, 8)}@anonymized.local`;
+
+  await prisma.$transaction(async (tx) => {
+    await tx.user.update({
+      where: { id: userId },
+      data: {
+        name: 'Redacted User',
+        email: redactedEmail,
+        allergies: Prisma.JsonNull,
+        conditions: Prisma.JsonNull,
+        deleted_at: new Date(),
+      },
+    });
+    await tx.refreshToken.updateMany({
+      where: { user_id: userId, revoked_at: null },
+      data: { revoked_at: new Date() },
+    });
+    await tx.calendarToken.deleteMany({ where: { user_id: userId } });
+    await tx.waitlistEntry.deleteMany({ where: { patient_id: userId } });
+  });
+
+  await logAuditEvent(
+    'superadmin',
+    req.user?.email,
+    'USER_ANONYMIZED_GDPR',
+    `Anonymized PII for user ${userId.slice(0, 8)} (was ${user.email})`,
+    { actorId: req.user?.userId, ipAddress: req.ip }
+  );
+
+  return res.json({ message: 'User PII anonymized and all sessions revoked.' });
+}
+
+export async function revokeAllSessions(req: AuthenticatedRequest, res: Response) {
+  const result = await prisma.refreshToken.updateMany({
+    where: {
+      revoked_at: null,
+      user_id: { not: req.user!.userId },
+    },
+    data: { revoked_at: new Date() },
+  });
+
+  await logAuditEvent(
+    'superadmin',
+    req.user?.email,
+    'ALL_SESSIONS_REVOKED',
+    `Emergency kill-switch: revoked ${result.count} active refresh session(s) platform-wide.`,
+    { actorId: req.user?.userId, ipAddress: req.ip }
+  );
+
+  return res.json({
+    message: `Revoked ${result.count} active session(s) across all other users.`,
+    count: result.count,
+  });
+}
+
+export async function listOutboxEvents(_req: AuthenticatedRequest, res: Response) {
+  const events = await prisma.outboxEvent.findMany({
+    orderBy: { created_at: 'desc' },
+    take: 40,
+  });
+  return res.json({ events });
+}
+
+export async function requeueOutboxEvent(req: AuthenticatedRequest, res: Response) {
+  const eventId = String(req.params.id);
+  await prisma.outboxEvent.update({
+    where: { id: eventId },
+    data: { status: 'pending', attempts: 0, next_attempt_at: new Date(), last_error: null },
+  });
+  await logAuditEvent(
+    'superadmin',
+    req.user?.email,
+    'OUTBOX_EVENT_REQUEUED',
+    `Requeued outbox event ${eventId.slice(0, 8)}`,
+    { actorId: req.user?.userId, ipAddress: req.ip }
+  );
+  return res.json({ message: 'Outbox event requeued.' });
+}
+
+export async function listLiveAppointments(_req: AuthenticatedRequest, res: Response) {
+  const appointments = await prisma.appointment.findMany({
+    where: { status: { in: ['held', 'confirmed'] }, deleted_at: null },
+    include: {
+      patient: { select: { name: true, email: true } },
+      doctor: { select: { name: true } },
+    },
+    orderBy: { slot_start: 'asc' },
+    take: 40,
+  });
+  return res.json({
+    appointments: appointments.map((a) => ({
+      id: a.id,
+      status: a.status,
+      slot_start: a.slot_start,
+      expires_at: a.expires_at,
+      patientName: a.patient.name,
+      patientEmail: a.patient.email,
+      doctorName: a.doctor.name,
+    })),
+  });
+}
+
+export async function forceCancelAppointment(req: AuthenticatedRequest, res: Response) {
+  const appointmentId = String(req.params.id);
+  const appt = await prisma.appointment.findUnique({ where: { id: appointmentId } });
+  if (!appt) throw new AppError('Appointment not found', 404, 'NOT_FOUND');
+
+  await prisma.appointment.update({
+    where: { id: appointmentId },
+    data: {
+      status: 'cancelled',
+      expires_at: null,
+      cancel_reason: 'superadmin_override',
+      cancelled_by_id: req.user!.userId,
+    },
+  });
+
+  await logAuditEvent(
+    'superadmin',
+    req.user?.email,
+    'APPOINTMENT_FORCE_CANCELLED',
+    `Force-cancelled ${appt.status} appointment ${appointmentId.slice(0, 8)}`,
+    { actorId: req.user?.userId, ipAddress: req.ip }
+  );
+  return res.json({ message: 'Appointment force-cancelled.' });
+}
+
+export async function exportComplianceBundle(req: AuthenticatedRequest, res: Response) {
+  const [config, userCount, apptCount, auditCount, recentAudits] = await Promise.all([
+    readDbConfig(),
+    prisma.user.count(),
+    prisma.appointment.count(),
+    prisma.auditLog.count(),
+    prisma.auditLog.findMany({ orderBy: { created_at: 'desc' }, take: 250 }),
+  ]);
+
+  let dbSizeBytes: number | null = null;
+  try {
+    const rows = await prisma.$queryRaw<Array<{ size: bigint }>>`
+      SELECT pg_database_size(current_database()) AS size;
+    `;
+    dbSizeBytes = rows[0] ? Number(rows[0].size) : null;
+  } catch {
+    dbSizeBytes = null;
+  }
+
+  await logAuditEvent(
+    'superadmin',
+    req.user?.email,
+    'COMPLIANCE_BUNDLE_EXPORTED',
+    'Exported JSON compliance & system telemetry bundle',
+    { actorId: req.user?.userId, ipAddress: req.ip }
+  );
+
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.setHeader(
+    'Content-Disposition',
+    `attachment; filename="pulsecare-compliance-${Date.now()}.json"`
+  );
+  return res.status(200).send(
+    JSON.stringify(
+      {
+        exportedAt: new Date().toISOString(),
+        exportedBy: req.user?.email,
+        telemetry: { dbSizeBytes, userCount, apptCount, auditCount },
+        systemConfig: config,
+        recentAuditTrail: recentAudits,
+      },
+      null,
+      2
+    )
+  );
+}

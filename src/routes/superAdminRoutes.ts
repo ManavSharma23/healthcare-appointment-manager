@@ -10,8 +10,15 @@ import {
   updateUserStatus,
   updateUserRole,
   resetUserPassword,
+  anonymizeUser,
   listActiveSessions,
   revokeSession,
+  revokeAllSessions,
+  listOutboxEvents,
+  requeueOutboxEvent,
+  listLiveAppointments,
+  forceCancelAppointment,
+  exportComplianceBundle,
   resetDemoData,
   getSystemOverview,
   getSecurityFeed,
@@ -65,8 +72,19 @@ router.patch(
   updateUserRole
 );
 router.post('/users/:id/reset-password', validateParams(UuidParamSchema), resetUserPassword);
+router.post('/users/:id/anonymize', validateParams(UuidParamSchema), anonymizeUser);
 router.get('/sessions', listActiveSessions);
+router.post('/sessions/revoke-all', revokeAllSessions);
 router.post('/sessions/:id/revoke', validateParams(UuidParamSchema), revokeSession);
+router.get('/outbox', listOutboxEvents);
+router.post('/outbox/:id/requeue', validateParams(UuidParamSchema), requeueOutboxEvent);
+router.get('/appointments/live', listLiveAppointments);
+router.post(
+  '/appointments/:id/force-cancel',
+  validateParams(UuidParamSchema),
+  forceCancelAppointment
+);
+router.get('/compliance-bundle', exportComplianceBundle);
 router.post('/demo-reset', resetDemoData);
 router.get('/overview', getSystemOverview);
 router.get('/security-feed', getSecurityFeed);
