@@ -1,4 +1,5 @@
 // Theme switch, mobile menu, and scroll progress are managed by /js/navbar.js
+import { animateOdometer, decodeText } from './dom.js';
 
 const prefersReducedMotion = () =>
   window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -42,9 +43,9 @@ async function hydrateStatusPill() {
     if (cfg.demoMode) parts.push('Demo Environment');
     if (cfg.clinicTimezone) parts.push(cfg.clinicTimezone);
     parts.push(cfg.features?.aiConfigured ? 'Gemini AI Active' : 'Rules-Based Triage');
-    badge.textContent = parts.join(' · ');
+    decodeText(badge, parts.join(' · '), 280);
   } catch {
-    badge.textContent = 'Demo Environment · Portfolio Showcase';
+    decodeText(badge, 'Demo Environment · Portfolio Showcase', 240);
   }
 }
 
@@ -566,34 +567,58 @@ function initDoubleBookingRace() {
   });
 }
 
-// Screenshot Tabs (on /lab)
+// Screenshot Tabs + 3D Carousel Depth (on /lab)
 function initScreenshotTabs() {
   const tabs = Array.from(document.querySelectorAll('[data-shot-role]'));
   const img = document.getElementById('shotShowcaseImg');
   const urlPill = document.getElementById('shotUrlPill');
   const caption = document.getElementById('shotCaptionText');
   const launchLink = document.getElementById('shotLaunchLink');
+  const leftSlide = document.querySelector('#labCarouselStage .is-left');
+  const rightSlide = document.querySelector('#labCarouselStage .is-right');
   if (!tabs.length || !img || !urlPill || !caption || !launchLink) return;
 
+  const order = ['patient', 'doctor', 'admin'];
+
+  const selectRole = (role) => {
+    const meta = ROLE_ASSETS[role] || ROLE_ASSETS.patient;
+    const idx = order.indexOf(role);
+    const prevRole = order[(idx + order.length - 1) % order.length];
+    const nextRole = order[(idx + 1) % order.length];
+
+    tabs.forEach((t) => {
+      const active = t.dataset.shotRole === role;
+      t.classList.toggle('active', active);
+      t.setAttribute('aria-selected', String(active));
+    });
+
+    img.setAttribute('src', meta.img);
+    img.setAttribute('alt', `PulseCare ${role} workspace screenshot`);
+    urlPill.textContent = meta.url;
+    caption.textContent = meta.caption;
+    launchLink.textContent = meta.ctaText;
+    launchLink.className = meta.btnClass;
+    launchLink.setAttribute('href', `/app?role=${role}`);
+    launchLink.dataset.launchRole = role;
+
+    if (leftSlide) {
+      leftSlide.dataset.carouselRole = prevRole;
+      const lImg = leftSlide.querySelector('img');
+      if (lImg) lImg.setAttribute('src', ROLE_ASSETS[prevRole].img);
+    }
+    if (rightSlide) {
+      rightSlide.dataset.carouselRole = nextRole;
+      const rImg = rightSlide.querySelector('img');
+      if (rImg) rImg.setAttribute('src', ROLE_ASSETS[nextRole].img);
+    }
+  };
+
   tabs.forEach((tab) => {
-    tab.addEventListener('click', () => {
-      const role = tab.dataset.shotRole || 'patient';
-      const meta = ROLE_ASSETS[role] || ROLE_ASSETS.patient;
-
-      tabs.forEach((t) => {
-        const active = t === tab;
-        t.classList.toggle('active', active);
-        t.setAttribute('aria-selected', String(active));
-      });
-
-      img.setAttribute('src', meta.img);
-      img.setAttribute('alt', `PulseCare ${role} workspace screenshot`);
-      urlPill.textContent = meta.url;
-      caption.textContent = meta.caption;
-      launchLink.textContent = meta.ctaText;
-      launchLink.className = meta.btnClass;
-      launchLink.setAttribute('href', `/app?role=${role}`);
-      launchLink.dataset.launchRole = role;
+    tab.addEventListener('click', () => selectRole(tab.dataset.shotRole || 'patient'));
+  });
+  [leftSlide, rightSlide].forEach((slide) => {
+    slide?.addEventListener('click', () => {
+      if (slide.dataset.carouselRole) selectRole(slide.dataset.carouselRole);
     });
   });
 }
@@ -638,6 +663,10 @@ function initNavTransitions() {
     });
   });
 }
+
+document.querySelectorAll('[data-odometer-target]').forEach((el) => {
+  animateOdometer(el, el.dataset.odometerTarget || 0);
+});
 
 hydrateStatusPill();
 initHeroAndZoomTransitions();

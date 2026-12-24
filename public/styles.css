@@ -7210,3 +7210,211 @@ section[id],
 .sec-access-table [data-role-col='4'].is-col-hover {
   background: rgba(124, 58, 237, 0.08);
 }
+
+/* ============================================================================
+   10 Signature Micro-Interactions (Odometer, Fan-Out, Carousel Depth, etc.)
+   ============================================================================ */
+
+/* 1. Avatar Fan-Out */
+.avatar-fan-group {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.25rem 0.4rem;
+  cursor: pointer;
+}
+
+.avatar-fan-item {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 2px solid #072925;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: #ffffff;
+  margin-left: -10px;
+  transition:
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 200ms ease;
+}
+
+.avatar-fan-item:first-child {
+  margin-left: 0;
+}
+
+.avatar-fan-group:hover .avatar-fan-item:nth-child(1) {
+  transform: translateX(-8px) rotate(-8deg);
+}
+.avatar-fan-group:hover .avatar-fan-item:nth-child(2) {
+  transform: translateX(-3px) translateY(-3px) rotate(-2deg);
+}
+.avatar-fan-group:hover .avatar-fan-item:nth-child(3) {
+  transform: translateX(3px) translateY(-3px) rotate(3deg);
+}
+.avatar-fan-group:hover .avatar-fan-item:nth-child(4) {
+  transform: translateX(8px) rotate(8deg);
+}
+
+/* 2. Toast Stack Depth */
+.toast-container {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 0.55rem;
+}
+
+.toast {
+  transition:
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 200ms ease;
+}
+
+.toast:nth-last-child(2) {
+  transform: scale(0.97) translateY(2px);
+  opacity: 0.94;
+}
+
+.toast:nth-last-child(n + 3) {
+  transform: scale(0.94) translateY(4px);
+  opacity: 0.85;
+}
+
+/* 3. Drag-Lift */
+.drag-lift-item {
+  transition:
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 180ms ease;
+}
+
+.drag-lift-item:active,
+.drag-lift-item.is-dragging {
+  transform: scale(1.02) translateY(-2px);
+  box-shadow: 0 14px 30px rgba(7, 41, 37, 0.16);
+  z-index: 5;
+}
+
+/* 4. Swipe Action */
+.swipe-card {
+  position: relative;
+  touch-action: pan-y;
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* 5. Checkmate Draw */
+.checkmate-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: #059669;
+  font-weight: 700;
+}
+
+.checkmate-svg path,
+.checkmate-svg polyline {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 28;
+  stroke-dashoffset: 0;
+  animation: checkDraw 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* 6. Carousel Depth (3D perspective) */
+.carousel-depth-stage {
+  perspective: 1100px;
+  display: grid;
+  grid-template-columns: 0.22fr 1fr 0.22fr;
+  align-items: center;
+  gap: 0.75rem;
+  overflow: hidden;
+  padding: 0.5rem 0;
+}
+
+.carousel-depth-slide {
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  background: #072925;
+  transition:
+    transform 320ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 260ms ease,
+    box-shadow 300ms ease;
+}
+
+.carousel-depth-slide img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.carousel-depth-slide.is-center {
+  transform: scale(1) translateZ(0);
+  opacity: 1;
+  box-shadow: 0 24px 55px rgba(0, 0, 0, 0.32);
+  z-index: 3;
+}
+
+.carousel-depth-slide.is-left {
+  transform: scale(0.88) rotateY(10deg);
+  opacity: 0.52;
+  cursor: pointer;
+}
+
+.carousel-depth-slide.is-right {
+  transform: scale(0.88) rotateY(-10deg);
+  opacity: 0.52;
+  cursor: pointer;
+}
+
+/* 7. Delete Collapse */
+.is-collapsing-delete {
+  overflow: hidden !important;
+  max-height: 0 !important;
+  opacity: 0 !important;
+  padding-top: 0 !important;
+  padding-bottom: 0 !important;
+  margin-top: 0 !important;
+  margin-bottom: 0 !important;
+  border-width: 0 !important;
+  transition:
+    max-height 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 180ms ease,
+    padding 220ms ease,
+    margin 220ms ease !important;
+}
+
+/* 8. Number Odometer */
+.odometer-num {
+  display: inline-block;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 780px) {
+  .carousel-depth-stage {
+    grid-template-columns: 1fr;
+  }
+  .carousel-depth-slide.is-left,
+  .carousel-depth-slide.is-right {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .avatar-fan-item,
+  .toast,
+  .drag-lift-item,
+  .swipe-card,
+  .carousel-depth-slide,
+  .is-collapsing-delete {
+    transition: none !important;
+    animation: none !important;
+    transform: none !important;
+  }
+  .checkmate-svg path,
+  .checkmate-svg polyline {
+    animation: none !important;
+  }
+}

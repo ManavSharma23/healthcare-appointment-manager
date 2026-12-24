@@ -1,5 +1,6 @@
 import { apiFetch } from '../api.js';
 import {
+  collapseAndRemove,
   createSkeletonList,
   formatDateOnly,
   logClientActivity,
@@ -759,7 +760,7 @@ export async function renderDoctorDashboard(container, publicConfig, callbacks, 
 
         const addRxRow = (initial = {}) => {
           const row = document.createElement('div');
-          row.className = 'rx-editor-grid';
+          row.className = 'rx-editor-grid drag-lift-item';
           const mkField = (lblText, el) => {
             const w = document.createElement('div');
             const l = document.createElement('span');
@@ -807,7 +808,7 @@ export async function renderDoctorDashboard(container, publicConfig, callbacks, 
             };
             const idx = rxRows.indexOf(entry);
             if (idx >= 0) rxRows.splice(idx, 1);
-            row.remove();
+            collapseAndRemove(row);
             refreshDrugWarnings();
             showToast(`Removed ${snapshot.medicine || 'medicine'}.`, 'info', 4500, {
               onUndo: () => {

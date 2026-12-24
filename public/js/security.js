@@ -1,4 +1,4 @@
-import { showModal, showToast } from './dom.js';
+import { decodeText, showModal, showToast } from './dom.js';
 
 const prefersReducedMotion = () =>
   window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -41,21 +41,7 @@ function clearSim() {
 
 function typeResult(text) {
   if (!resultBar) return;
-  if (prefersReducedMotion()) {
-    resultBar.textContent = text;
-    return;
-  }
-  resultBar.textContent = '';
-  let i = 0;
-  const step = Math.max(1, Math.ceil(text.length / 26));
-  typeTimer = window.setInterval(() => {
-    i += step;
-    resultBar.textContent = text.slice(0, i);
-    if (i >= text.length) {
-      window.clearInterval(typeTimer);
-      typeTimer = null;
-    }
-  }, 18);
+  decodeText(resultBar, text, 280);
 }
 
 function runAttackSimulation(key) {

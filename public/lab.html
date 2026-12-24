@@ -220,21 +220,43 @@
             </div>
 
             <div class="screenshot-showcase">
-              <div class="browser-frame browser-frame-showcase">
-                <div class="browser-frame-bar">
-                  <div class="browser-dots" aria-hidden="true">
-                    <span class="dot-red"></span><span class="dot-amber"></span
-                    ><span class="dot-green"></span>
-                  </div>
-                  <div id="shotUrlPill" class="browser-url-pill">
-                    pulsecare.demo/app?role=patient
-                  </div>
+              <div class="carousel-depth-stage" id="labCarouselStage">
+                <div
+                  class="carousel-depth-slide is-left"
+                  data-carousel-role="admin"
+                  title="View Admin Console"
+                >
+                  <img
+                    src="/assets/screenshots/admin.png"
+                    alt="Admin Console preview"
+                    loading="lazy"
+                  />
                 </div>
-                <div class="browser-frame-viewport">
+                <div class="carousel-depth-slide is-center" data-carousel-role="patient">
+                  <div class="browser-frame-bar">
+                    <div class="browser-dots" aria-hidden="true">
+                      <span class="dot-red"></span><span class="dot-amber"></span
+                      ><span class="dot-green"></span>
+                    </div>
+                    <div id="shotUrlPill" class="browser-url-pill">
+                      pulsecare.demo/app?role=patient
+                    </div>
+                  </div>
                   <img
                     id="shotShowcaseImg"
                     src="/assets/screenshots/patient.png"
                     alt="PulseCare Patient workspace screenshot"
+                    loading="lazy"
+                  />
+                </div>
+                <div
+                  class="carousel-depth-slide is-right"
+                  data-carousel-role="doctor"
+                  title="View Doctor Agenda"
+                >
+                  <img
+                    src="/assets/screenshots/doctor.png"
+                    alt="Doctor Agenda preview"
                     loading="lazy"
                   />
                 </div>

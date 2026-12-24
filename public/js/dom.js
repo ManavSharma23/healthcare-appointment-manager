@@ -378,8 +378,164 @@ export function initThemeToggle(btnId = 'themeToggleBtn') {
     syncLabel();
     btn.addEventListener('click', () => {
       const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
-      applyTheme(isDark ? 'light' : 'dark');
-      syncLabel();
+      const next = isDark ? 'light' : 'dark';
+      const reduced =
+        window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+      if (!reduced && document.startViewTransition) {
+        const startClip = next === 'dark' ? 'inset(0 0 0 100%)' : 'inset(0 100% 0 0)';
+        const t = document.startViewTransition(() => {
+          applyTheme(next);
+          syncLabel();
+        });
+        t.ready
+          .then(() => {
+            document.documentElement.animate(
+              { clipPath: [startClip, 'inset(0 0 0 0)'] },
+              {
+                duration: 320,
+                easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+                pseudoElement: '::view-transition-new(root)',
+              }
+            );
+          })
+          .catch(() => {});
+      } else {
+        applyTheme(next);
+        syncLabel();
+      }
     });
   }
+}
+
+/**
+ * Number Odometer: rolls an integer/percentage smoothly from 0 to target.
+ */
+export function animateOdometer(el, targetValue, suffix = '', duration = 450) {
+  if (!el) return;
+  const target = Number(targetValue) || 0;
+  const reduced =
+    window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (reduced || target === 0) {
+    el.textContent = `${target}${suffix}`;
+    return;
+  }
+  el.classList.add('odometer-num');
+  const start = performance.now();
+  const tick = (now) => {
+    const t = Math.min(1, (now - start) / duration);
+    const eased = 1 - Math.pow(1 - t, 3);
+    el.textContent = `${Math.round(target * eased)}${suffix}`;
+    if (t < 1) requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
+
+/**
+ * Text Decode: scrambles monospace glyphs briefly before settling on finalText.
+ */
+export function decodeText(el, finalText, duration = 260) {
+  if (!el) return;
+  const reduced =
+    window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (reduced) {
+    el.textContent = finalText;
+    return;
+  }
+  const glyphs = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789·/';
+  const len = finalText.length;
+  const start = performance.now();
+  const frame = (now) => {
+    const progress = Math.min(1, (now - start) / duration);
+    const revealed = Math.floor(progress * len);
+    let out = '';
+    for (let i = 0; i < len; i++) {
+      const ch = finalText[i];
+      if (i < revealed || ch === ' ') {
+        out += ch;
+      } else {
+        out += glyphs[Math.floor(Math.random() * glyphs.length)];
+      }
+    }
+    el.textContent = out;
+    if (progress < 1) {
+      requestAnimationFrame(frame);
+    } else {
+      el.textContent = finalText;
+    }
+  };
+  requestAnimationFrame(frame);
+}
+
+/**
+ * Delete Collapse: smoothly collapses height and removes the element.
+ */
+export function collapseAndRemove(el) {
+  if (!el) return;
+  const reduced =
+    window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (reduced) {
+    el.remove();
+    return;
+  }
+  el.style.maxHeight = `${el.offsetHeight}px`;
+  void el.offsetHeight;
+  el.classList.add('is-collapsing-delete');
+  window.setTimeout(() => {
+    el.remove();
+  }, 240);
+}
+
+/**
+ * Checkmate Draw: returns an animated SVG checkmark badge.
+ */
+export function createCheckmateIcon() {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('width', '16');
+  svg.setAttribute('height', '16');
+  svg.setAttribute('class', 'checkmate-svg');
+  svg.setAttribute('aria-hidden', 'true');
+  const poly = document.createElementNS(ns, 'polyline');
+  poly.setAttribute('points', '4 12 9.5 17.5 20 6.5');
+  svg.appendChild(poly);
+  return svg;
+}
+
+/**
+ * Swipe Action: horizontal touch/pointer swipe left triggers callback.
+ */
+export function attachSwipeAction(card, onSwipeLeft) {
+  if (!card || typeof onSwipeLeft !== 'function') return;
+  card.classList.add('swipe-card');
+  let startX = 0;
+  let dx = 0;
+  let active = false;
+
+  card.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('button, a, input, select, textarea')) return;
+    startX = e.clientX;
+    dx = 0;
+    active = true;
+  });
+
+  card.addEventListener('pointermove', (e) => {
+    if (!active) return;
+    dx = e.clientX - startX;
+    if (dx < -10 && dx > -110) {
+      card.style.transform = `translateX(${dx}px)`;
+    }
+  });
+
+  const end = () => {
+    if (!active) return;
+    active = false;
+    card.style.transform = '';
+    if (dx <= -72) {
+      onSwipeLeft();
+    }
+  };
+  card.addEventListener('pointerup', end);
+  card.addEventListener('pointercancel', end);
 }
