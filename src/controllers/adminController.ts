@@ -1,13 +1,151 @@
 import { Response } from 'express';
 import { Prisma } from '@prisma/client';
+import { DateTime } from 'luxon';
 import { prisma } from '../db/prisma';
 import { env } from '../config/env';
 import { hashPassword } from '../utils/auth';
+import { buildCsv } from '../utils/csv';
 import { formatDoctorDisplayName, stripDoctorPrefix } from '../utils/crypto';
 import { addDoctorLeave } from '../services/leaveService';
+import { fromDbDate, getDayBoundsUtc, toDbDate } from '../services/slotService';
 import { logAuditEvent } from '../utils/auditLogger';
 import { AuthenticatedRequest } from '../middleware/authMiddleware';
 import { AppError } from '../utils/errors';
+
+export async function getAdminOverview(_req: AuthenticatedRequest, res: Response) {
+  const tz = env.CLINIC_TIMEZONE;
+  const now = new Date();
+  const todayStr = DateTime.now().setZone(tz).toFormat('yyyy-LL-dd');
+
+  const [
+    activeDoctors,
+    totalDoctors,
+    appointments,
+    onLeaveToday,
+    activeHolds,
+    failedNotifications,
+    outboxPending,
+    profiles,
+  ] = await Promise.all([
+    prisma.doctorProfile.count({ where: { is_active: true, user: { deleted_at: null } } }),
+    prisma.user.count({ where: { role: 'doctor', deleted_at: null } }),
+    prisma.appointment.count({ where: { deleted_at: null } }),
+    prisma.doctorLeave.count({ where: { date: toDbDate(todayStr) } }),
+    prisma.appointment.count({ where: { status: 'held', expires_at: { gt: now } } }),
+    prisma.notification.count({ where: { status: { in: ['failed', 'dead'] } } }),
+    prisma.outboxEvent.count({ where: { status: { in: ['pending', 'failed'] } } }),
+    prisma.doctorProfile.findMany({
+      where: { user: { deleted_at: null } },
+      select: { specialisation: true },
+    }),
+  ]);
+
+  const specialisations = new Set(profiles.map((p) => p.specialisation)).size;
+
+  return res.json({
+    dbStatus: failedNotifications > 0 ? 'Watch' : 'Healthy',
+    activeDoctors,
+    totalDoctors,
+    appointments,
+    onLeaveToday,
+    activeHolds,
+    failedNotifications,
+    outboxPending,
+    specialisations,
+    timezone: tz,
+  });
+}
+
+export async function getLeavePreview(req: AuthenticatedRequest, res: Response) {
+  const doctorId = String(req.params.id);
+  const q = ((req as unknown as { validatedQuery?: Record<string, unknown> }).validatedQuery ||
+    req.query) as { date: string };
+  const date = q.date;
+
+  const profile = await prisma.doctorProfile.findUnique({ where: { user_id: doctorId } });
+  if (!profile) {
+    throw new AppError('Doctor profile not found', 404, 'NOT_FOUND');
+  }
+  const tz = profile.timezone || env.CLINIC_TIMEZONE;
+  const { start, end } = getDayBoundsUtc(date, tz);
+
+  const affected = await prisma.appointment.findMany({
+    where: {
+      doctor_id: doctorId,
+      status: { in: ['confirmed', 'held'] },
+      slot_start: { gte: start, lte: end },
+      deleted_at: null,
+    },
+    include: { patient: { select: { name: true, email: true } } },
+    orderBy: { slot_start: 'asc' },
+  });
+
+  return res.json({
+    date,
+    timezone: tz,
+    affectedCount: affected.length,
+    appointments: affected.map((a) => ({
+      id: a.id,
+      patientName: a.patient.name,
+      patientEmail: a.patient.email,
+      status: a.status,
+      slotStart: a.slot_start,
+      localTime: DateTime.fromJSDate(a.slot_start).setZone(tz).toFormat('HH:mm'),
+    })),
+  });
+}
+
+export async function getScheduledLeaves(_req: AuthenticatedRequest, res: Response) {
+  const leaves = await prisma.doctorLeave.findMany({
+    include: {
+      doctor: {
+        include: { user: { select: { id: true, name: true, email: true } } },
+      },
+    },
+    orderBy: { date: 'asc' },
+    take: 50,
+  });
+
+  return res.json({
+    leaves: leaves.map((l) => ({
+      id: l.id,
+      doctorId: l.doctor.user.id,
+      doctorName: formatDoctorDisplayName(l.doctor.user.name),
+      specialisation: l.doctor.specialisation,
+      date: fromDbDate(l.date),
+      reason: l.reason || 'On leave',
+    })),
+  });
+}
+
+export async function bulkToggleDoctorStatus(req: AuthenticatedRequest, res: Response) {
+  const { doctorIds, is_active } = req.body as { doctorIds: string[]; is_active: boolean };
+
+  const result = await prisma.doctorProfile.updateMany({
+    where: { user_id: { in: doctorIds } },
+    data: { is_active },
+  });
+
+  if (!is_active) {
+    await prisma.refreshToken.updateMany({
+      where: { user_id: { in: doctorIds }, revoked_at: null },
+      data: { revoked_at: new Date() },
+    });
+  }
+
+  await logAuditEvent(
+    'admin',
+    req.user?.email,
+    is_active ? 'DOCTORS_BULK_REACTIVATED' : 'DOCTORS_BULK_DEACTIVATED',
+    `Updated ${result.count} doctor account(s) to ${is_active ? 'active' : 'inactive'}.`,
+    { actorId: req.user?.userId, ipAddress: req.ip }
+  );
+
+  return res.json({
+    message: `${result.count} doctor account(s) ${is_active ? 'reactivated' : 'deactivated'}.`,
+    count: result.count,
+  });
+}
 
 export async function createDoctor(req: AuthenticatedRequest, res: Response) {
   const {
@@ -82,9 +220,9 @@ export async function createDoctor(req: AuthenticatedRequest, res: Response) {
 
 export async function getAdminDoctors(req: AuthenticatedRequest, res: Response) {
   const q = ((req as unknown as { validatedQuery?: Record<string, unknown> }).validatedQuery ||
-    req.query) as { page?: number; limit?: number };
+    req.query) as { page?: number; limit?: number; exportFormat?: string };
   const page = Math.max(1, Number(q.page) || 1);
-  const limit = Math.max(1, Math.min(100, Number(q.limit) || 25));
+  const limit = Math.max(1, Math.min(100, Number(q.limit) || 50));
 
   const where: Prisma.UserWhereInput = { role: 'doctor', deleted_at: null };
   const [total, doctors] = await Promise.all([
@@ -100,8 +238,7 @@ export async function getAdminDoctors(req: AuthenticatedRequest, res: Response) 
         _count: { select: { appointments_as_doctor: true } },
       },
       orderBy: { created_at: 'desc' },
-      skip: (page - 1) * limit,
-      take: limit,
+      ...(req.query.exportFormat === 'csv' ? {} : { skip: (page - 1) * limit, take: limit }),
     }),
   ]);
 
@@ -119,6 +256,39 @@ export async function getAdminDoctors(req: AuthenticatedRequest, res: Response) 
     is_active: d.doctor_profile?.is_active ?? true,
     appointment_count: d._count.appointments_as_doctor,
   }));
+
+  if (req.query.exportFormat === 'csv') {
+    const csv = buildCsv(
+      [
+        'ID',
+        'Name',
+        'Email',
+        'Specialisation',
+        'SlotMin',
+        'Hours',
+        'Break',
+        'Status',
+        'Appointments',
+      ],
+      formatted.map((d) => {
+        const wh = d.working_hours as { start?: string; end?: string };
+        return [
+          d.id,
+          d.name,
+          d.email,
+          d.specialisation,
+          d.slot_duration_min,
+          `${wh.start || '09:00'}-${wh.end || '17:00'}`,
+          d.break_start && d.break_end ? `${d.break_start}-${d.break_end}` : '',
+          d.is_active ? 'active' : 'inactive',
+          d.appointment_count,
+        ];
+      })
+    );
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="pulsecare-doctor-roster.csv"');
+    return res.status(200).send(csv);
+  }
 
   return res.json({
     doctors: formatted,

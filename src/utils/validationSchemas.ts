@@ -174,6 +174,7 @@ export const SystemConfigUpdateSchema = z.object({
 export const AuditLogQuerySchema = z.object({
   query: z.string().trim().max(200).optional(),
   action: z.string().trim().max(100).optional(),
+  actor: z.string().trim().max(120).optional(),
   role: z.enum(['patient', 'doctor', 'admin', 'superadmin', 'system']).optional(),
   startDate: dateYYYYMMDD.optional(),
   endDate: dateYYYYMMDD.optional(),
@@ -181,4 +182,17 @@ export const AuditLogQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(15),
   exportFormat: z.enum(['csv']).optional(),
+});
+
+export const BulkDoctorStatusSchema = z.object({
+  doctorIds: z.array(z.string().uuid()).min(1).max(50),
+  is_active: z.boolean(),
+});
+
+export const UpdateUserRoleSchema = z.object({
+  role: z.enum(['patient', 'doctor', 'admin']),
+});
+
+export const UpdateUserStatusSchema = z.object({
+  suspended: z.boolean(),
 });

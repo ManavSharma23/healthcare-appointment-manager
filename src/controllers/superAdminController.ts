@@ -1,15 +1,18 @@
+import crypto from 'node:crypto';
 import { Response } from 'express';
-import { Prisma } from '@prisma/client';
+import { Prisma, Role } from '@prisma/client';
 import { DateTime } from 'luxon';
 import { prisma } from '../db/prisma';
 import { env } from '../config/env';
 import { timingSafeEqualStr } from '../utils/crypto';
-import { generateSuperAdminToken } from '../utils/auth';
+import { generateSuperAdminToken, hashPassword } from '../utils/auth';
 import { buildCsv } from '../utils/csv';
 import { logAuditEvent } from '../utils/auditLogger';
 import { AuthenticatedRequest } from '../middleware/authMiddleware';
 import { getSystemConfig as readDbConfig, updateSystemConfigInDb } from '../services/configService';
 import { expireHeldSlots } from '../services/bookingService';
+import { runWorkerTick } from '../services/workerService';
+import { AppError } from '../utils/errors';
 
 export async function verifySuperAdminKey(req: AuthenticatedRequest, res: Response) {
   const { key } = req.body as { key: string };
@@ -99,6 +102,7 @@ export async function getAuditLogs(req: AuthenticatedRequest, res: Response) {
     req.query) as {
     query?: string;
     action?: string;
+    actor?: string;
     role?: string;
     startDate?: string;
     endDate?: string;
@@ -111,6 +115,9 @@ export async function getAuditLogs(req: AuthenticatedRequest, res: Response) {
   const where: Prisma.AuditLogWhereInput = {};
   if (q.action) {
     where.action = { contains: q.action, mode: 'insensitive' };
+  }
+  if (q.actor) {
+    where.actor_name = { contains: q.actor, mode: 'insensitive' };
   }
   if (q.role) {
     where.actor_role = q.role;
@@ -306,4 +313,187 @@ export async function updateSystemConfig(req: AuthenticatedRequest, res: Respons
   );
 
   return res.json({ message: 'System configuration saved to database', config: updated });
+}
+
+export async function getSecurityAlerts(_req: AuthenticatedRequest, res: Response) {
+  const logs = await prisma.auditLog.findMany({
+    where: {
+      OR: [
+        { action: 'USER_REGISTERED' },
+        { action: 'LOGIN_FAILED' },
+        { action: 'SUPERADMIN_UNLOCK_FAILED' },
+        { action: 'REFRESH_TOKEN_REUSE_DETECTED' },
+      ],
+    },
+    orderBy: { created_at: 'desc' },
+    take: 50,
+  });
+
+  const suspiciousSignups = logs.filter(
+    (l) =>
+      l.action === 'USER_REGISTERED' &&
+      /attacker|test|fake|hack|spam/i.test(`${l.actor_name || ''} ${l.details}`)
+  );
+  const failedLogins = logs.filter(
+    (l) =>
+      l.action === 'LOGIN_FAILED' ||
+      l.action === 'SUPERADMIN_UNLOCK_FAILED' ||
+      l.action === 'REFRESH_TOKEN_REUSE_DETECTED'
+  );
+
+  const alerts: Array<{ severity: string; title: string; detail: string; count: number }> = [];
+  if (suspiciousSignups.length > 0) {
+    alerts.push({
+      severity: 'warning',
+      title: 'Suspicious sign-ups',
+      detail: `${suspiciousSignups.length} new sign-up(s) match suspicious email patterns (e.g. "attacker-").`,
+      count: suspiciousSignups.length,
+    });
+  }
+  if (failedLogins.length > 0) {
+    alerts.push({
+      severity: 'danger',
+      title: 'Failed auth activity',
+      detail: `${failedLogins.length} failed login, unlock, or token-reuse event(s) logged.`,
+      count: failedLogins.length,
+    });
+  }
+
+  return res.json({ alerts, suspiciousCount: suspiciousSignups.length + failedLogins.length });
+}
+
+export async function listUsers(_req: AuthenticatedRequest, res: Response) {
+  const users = await prisma.user.findMany({
+    select: {
+      id: true,
+      name: true,
+      email: true,
+      role: true,
+      deleted_at: true,
+      created_at: true,
+      _count: { select: { appointments_as_patient: true, appointments_as_doctor: true } },
+    },
+    orderBy: { created_at: 'desc' },
+    take: 100,
+  });
+
+  return res.json({
+    users: users.map((u) => ({
+      id: u.id,
+      name: u.name,
+      email: u.email,
+      role: u.role,
+      suspended: Boolean(u.deleted_at),
+      created_at: u.created_at,
+      appointments: u._count.appointments_as_patient + u._count.appointments_as_doctor,
+    })),
+  });
+}
+
+export async function updateUserStatus(req: AuthenticatedRequest, res: Response) {
+  const userId = String(req.params.id);
+  const { suspended } = req.body as { suspended: boolean };
+  if (userId === req.user?.userId) {
+    throw new AppError('You cannot suspend your own account.', 400, 'SELF_ACTION');
+  }
+
+  const user = await prisma.user.update({
+    where: { id: userId },
+    data: { deleted_at: suspended ? new Date() : null },
+  });
+  if (suspended) {
+    await prisma.refreshToken.updateMany({
+      where: { user_id: userId, revoked_at: null },
+      data: { revoked_at: new Date() },
+    });
+  }
+  await logAuditEvent(
+    'superadmin',
+    req.user?.email,
+    suspended ? 'USER_SUSPENDED' : 'USER_RESTORED',
+    `${suspended ? 'Suspended' : 'Restored'} account ${user.email}`,
+    { actorId: req.user?.userId, ipAddress: req.ip }
+  );
+
+  return res.json({ message: `User ${suspended ? 'suspended' : 'restored'}.` });
+}
+
+export async function updateUserRole(req: AuthenticatedRequest, res: Response) {
+  const userId = String(req.params.id);
+  const { role } = req.body as { role: Role };
+  if (userId === req.user?.userId && role !== 'admin') {
+    throw new AppError('You cannot demote your own admin account.', 400, 'SELF_ACTION');
+  }
+
+  const user = await prisma.user.update({
+    where: { id: userId },
+    data: { role },
+  });
+  if (role === 'doctor') {
+    await prisma.doctorProfile.upsert({
+      where: { user_id: userId },
+      create: {
+        user_id: userId,
+        specialisation: 'General Medicine',
+        slot_duration_min: 30,
+        working_hours: { start: '09:00', end: '17:00' },
+        timezone: env.CLINIC_TIMEZONE,
+        break_start: '13:00',
+        break_end: '14:00',
+      },
+      update: {},
+    });
+  }
+
+  await logAuditEvent(
+    'superadmin',
+    req.user?.email,
+    'USER_ROLE_CHANGED',
+    `Changed role for ${user.email} to ${role}`,
+    { actorId: req.user?.userId, ipAddress: req.ip }
+  );
+  return res.json({ message: `Role updated to ${role}.` });
+}
+
+export async function resetUserPassword(req: AuthenticatedRequest, res: Response) {
+  const userId = String(req.params.id);
+  const tempPassword = `${crypto.randomBytes(8).toString('base64url')}1A`;
+  const password_hash = await hashPassword(tempPassword);
+
+  const user = await prisma.user.update({
+    where: { id: userId },
+    data: { password_hash },
+  });
+  await prisma.refreshToken.updateMany({
+    where: { user_id: userId, revoked_at: null },
+    data: { revoked_at: new Date() },
+  });
+
+  await logAuditEvent(
+    'superadmin',
+    req.user?.email,
+    'USER_PASSWORD_RESET',
+    `Issued temporary password reset for ${user.email}`,
+    { actorId: req.user?.userId, ipAddress: req.ip }
+  );
+
+  return res.json({
+    message: `Temporary password issued for ${user.email}. Copy it now — it will not be shown again.`,
+    tempPassword,
+  });
+}
+
+export async function retryPendingOutbox(req: AuthenticatedRequest, res: Response) {
+  const result = await runWorkerTick();
+  await logAuditEvent(
+    'superadmin',
+    req.user?.email,
+    'OUTBOX_RETRIED',
+    `Processed outbox tick: ${result.outbox.processed} processed, ${result.outbox.failed} failed, ${result.retries.sent} email retries sent.`,
+    { actorId: req.user?.userId, ipAddress: req.ip }
+  );
+  return res.json({
+    message: `Outbox processed: ${result.outbox.processed} sent, ${result.outbox.failed} failed.`,
+    ...result,
+  });
 }

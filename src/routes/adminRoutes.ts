@@ -1,5 +1,9 @@
 import { Router } from 'express';
 import {
+  getAdminOverview,
+  getLeavePreview,
+  getScheduledLeaves,
+  bulkToggleDoctorStatus,
   createDoctor,
   updateDoctor,
   getAdminDoctors,
@@ -13,9 +17,11 @@ import {
 import { authenticate, authorizeRoles } from '../middleware/authMiddleware';
 import { validateBody, validateParams, validateQuery } from '../middleware/validate';
 import {
+  BulkDoctorStatusSchema,
   CreateDoctorSchema,
   DoctorLeaveSchema,
   PaginationQuerySchema,
+  RequiredDateQuerySchema,
   ToggleDoctorStatusSchema,
   UpdateDoctorSchema,
   UuidParamSchema,
@@ -25,8 +31,17 @@ const router = Router();
 
 router.use(authenticate, authorizeRoles('admin'));
 
+router.get('/overview', getAdminOverview);
+router.get('/leaves', getScheduledLeaves);
 router.get('/doctors', validateQuery(PaginationQuerySchema), getAdminDoctors);
 router.post('/doctors', validateBody(CreateDoctorSchema), createDoctor);
+router.post('/doctors/bulk-status', validateBody(BulkDoctorStatusSchema), bulkToggleDoctorStatus);
+router.get(
+  '/doctors/:id/leave-preview',
+  validateParams(UuidParamSchema),
+  validateQuery(RequiredDateQuerySchema),
+  getLeavePreview
+);
 router.patch(
   '/doctors/:id',
   validateParams(UuidParamSchema),

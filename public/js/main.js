@@ -14,7 +14,7 @@ import {
   renderDoctorDashboard,
   renderDoctorSidebarExtras,
 } from './views/doctor.js';
-import { renderAdminDashboard } from './views/admin.js';
+import { renderAdminDashboard, renderAdminSidebarExtras } from './views/admin.js';
 import { renderAnalyticsDashboard } from './views/analytics.js';
 import { renderSuperAdminDashboard } from './views/superadmin.js';
 
@@ -22,6 +22,7 @@ let publicConfig = null;
 let currentTab = null;
 let latestPatientCounts = { upcomingCount: 0, prescriptions: [] };
 let latestDoctorMeta = null;
+let latestAdminMeta = null;
 
 const NAV_ICONS = {
   patient:
@@ -172,6 +173,8 @@ function syncPatientSidebarExtras() {
     renderPatientSidebarExtras(extras, latestPatientCounts.prescriptions, syncPatientSidebarExtras);
   } else if (user?.role === 'doctor') {
     renderDoctorSidebarExtras(extras, latestDoctorMeta);
+  } else if (user?.role === 'admin') {
+    renderAdminSidebarExtras(extras, latestAdminMeta);
   } else {
     extras.replaceChildren();
   }
@@ -216,13 +219,19 @@ async function activateTab(tabId, options = {}) {
       options
     );
   } else if (tabId === 'admin') {
-    await renderAdminDashboard(main);
+    await renderAdminDashboard(main, {
+      onAdminMeta: (meta) => {
+        latestAdminMeta = meta;
+        syncPatientSidebarExtras();
+      },
+      onOpenSearch: openQuickSearch,
+    });
   } else if (tabId === 'analytics') {
     await renderAnalyticsDashboard(main, publicConfig, {
       onOpenAgenda: user?.role === 'doctor' ? (opts) => activateTab('doctor', opts) : null,
     });
   } else if (tabId === 'superadmin') {
-    await renderSuperAdminDashboard(main, publicConfig);
+    await renderSuperAdminDashboard(main, publicConfig, { onOpenSearch: openQuickSearch });
   }
 }
 
@@ -235,6 +244,7 @@ function renderAppShell() {
 
   document.getElementById('authView').classList.add('hidden');
   document.getElementById('appShell').classList.remove('hidden');
+  document.documentElement.setAttribute('data-role', user.role);
 
   document.getElementById('currentUserName').textContent = user.name;
   document.getElementById('currentUserMeta').textContent = user.email;
@@ -464,6 +474,7 @@ async function init() {
       // clear local state regardless
     }
     clearSession();
+    document.documentElement.removeAttribute('data-role');
     showToast('Signed out.', 'info');
     renderAuthScreen();
   });

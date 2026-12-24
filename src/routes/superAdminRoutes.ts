@@ -3,7 +3,13 @@ import {
   verifySuperAdminKey,
   demoUnlockSuperAdmin,
   purgeExpiredHolds,
+  retryPendingOutbox,
   getAuditLogs,
+  getSecurityAlerts,
+  listUsers,
+  updateUserStatus,
+  updateUserRole,
+  resetUserPassword,
   getSystemOverview,
   getSecurityFeed,
   getSystemConfig,
@@ -12,11 +18,14 @@ import {
 import { authenticate, authorizeRoles } from '../middleware/authMiddleware';
 import { verifySuperAdmin } from '../middleware/superAdminMiddleware';
 import { superAdminRateLimiter } from '../middleware/rateLimit';
-import { validateBody, validateQuery } from '../middleware/validate';
+import { validateBody, validateParams, validateQuery } from '../middleware/validate';
 import {
   AuditLogQuerySchema,
   SuperAdminVerifySchema,
   SystemConfigUpdateSchema,
+  UpdateUserRoleSchema,
+  UpdateUserStatusSchema,
+  UuidParamSchema,
 } from '../utils/validationSchemas';
 
 const router = Router();
@@ -36,7 +45,23 @@ router.post('/demo-unlock', authenticate, authorizeRoles('admin'), demoUnlockSup
 router.use(authenticate, authorizeRoles('admin'), verifySuperAdmin);
 
 router.post('/cleanup-expired-holds', purgeExpiredHolds);
+router.post('/outbox/retry', retryPendingOutbox);
 router.get('/audit-logs', validateQuery(AuditLogQuerySchema), getAuditLogs);
+router.get('/alerts', getSecurityAlerts);
+router.get('/users', listUsers);
+router.patch(
+  '/users/:id/status',
+  validateParams(UuidParamSchema),
+  validateBody(UpdateUserStatusSchema),
+  updateUserStatus
+);
+router.patch(
+  '/users/:id/role',
+  validateParams(UuidParamSchema),
+  validateBody(UpdateUserRoleSchema),
+  updateUserRole
+);
+router.post('/users/:id/reset-password', validateParams(UuidParamSchema), resetUserPassword);
 router.get('/overview', getSystemOverview);
 router.get('/security-feed', getSecurityFeed);
 router.get('/system-config', getSystemConfig);
