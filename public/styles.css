@@ -838,17 +838,19 @@ textarea.input {
 .sidebar-user-row {
   display: flex;
   align-items: center;
-  gap: 0.65rem;
+  gap: 0.6rem;
+  justify-content: space-between;
 }
 
 .user-summary {
   display: flex;
   flex-direction: column;
   min-width: 0;
+  flex: 1;
 }
 
 .user-summary strong {
-  font-size: 0.88rem;
+  font-size: 0.86rem;
   color: #ffffff;
   white-space: nowrap;
   overflow: hidden;
@@ -856,33 +858,58 @@ textarea.input {
 }
 
 .sidebar-user-email {
-  font-size: 0.76rem;
+  font-size: 0.74rem;
   color: var(--sidebar-muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.sidebar-footer-links {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 0.25rem;
+.sidebar-utility-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 0.35rem;
 }
 
-.sidebar-link-btn {
-  background: none;
-  border: none;
-  padding: 0.2rem 0;
-  color: #a9cac3;
+.sidebar-util-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  min-height: 32px;
+  padding: 0.25rem 0.5rem;
+  border-radius: 8px;
+  border: 1px solid var(--sidebar-border);
+  background: var(--sidebar-surface);
+  color: var(--sidebar-text);
   font-family: inherit;
-  font-size: 0.8rem;
+  font-size: 0.76rem;
+  font-weight: 600;
   cursor: pointer;
+  transition: background-color 150ms var(--ease), border-color 150ms var(--ease);
 }
 
-.sidebar-link-btn:hover {
+.sidebar-util-btn:hover {
+  border-color: var(--mint);
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.sidebar-signout-btn {
+  background: transparent;
+  border: 1px solid var(--sidebar-border);
+  border-radius: 7px;
+  padding: 0.28rem 0.55rem;
+  color: var(--sidebar-muted);
+  font-family: inherit;
+  font-size: 0.74rem;
+  font-weight: 600;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.sidebar-signout-btn:hover {
   color: #ffffff;
-  text-decoration: underline;
+  border-color: var(--mint);
 }
 
 /* Main column */
@@ -2670,7 +2697,8 @@ textarea.input {
 .app-shell.sidebar-collapsed .sidebar-extras,
 .app-shell.sidebar-collapsed .role-switcher,
 .app-shell.sidebar-collapsed .user-summary,
-.app-shell.sidebar-collapsed .sidebar-footer-links { display: none; }
+.app-shell.sidebar-collapsed .sidebar-utility-grid,
+.app-shell.sidebar-collapsed .sidebar-signout-btn { display: none; }
 .app-shell.sidebar-collapsed .sidebar { align-items: center; padding: 1rem 0.5rem; }
 .app-shell.sidebar-collapsed .nav-btn { justify-content: center; padding: 0.6rem; }
 

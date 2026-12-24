@@ -79,6 +79,7 @@
               <span>Inbox</span>
               <span id="notifBellCount" class="bell-count hidden">0</span>
             </button>
+            <button id="shortcutsBtn" type="button" class="bell-btn" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)">?</button>
             <button id="collapseSidebarBtn" type="button" class="bell-btn" aria-label="Collapse sidebar" title="Collapse sidebar">⇄</button>
           </div>
         </div>
@@ -95,20 +96,19 @@
             <button type="button" class="role-pill" data-demo-role="admin">Admin</button>
           </div>
         </div>
+        <div class="sidebar-utility-grid" role="group" aria-label="Workspace utilities">
+          <button id="takeTourBtn" type="button" class="sidebar-util-btn">Tour</button>
+          <button id="cmdKBtn" type="button" class="sidebar-util-btn">Search <span class="kbd-hint">⌘K</span></button>
+          <button id="activityLogBtn" type="button" class="sidebar-util-btn">Activity</button>
+          <button id="themeToggleAppBtn" type="button" class="sidebar-util-btn">Dark mode</button>
+        </div>
         <div class="sidebar-user-row">
           <span id="currentUserAvatar" class="avatar-circle avatar-mint" aria-hidden="true">JD</span>
           <div class="user-summary">
             <strong id="currentUserName">User</strong>
             <span id="currentUserMeta" class="sidebar-user-email"></span>
           </div>
-        </div>
-        <div class="sidebar-footer-links">
-          <button id="takeTourBtn" type="button" class="sidebar-link-btn">Take the tour</button>
-          <button id="cmdKBtn" type="button" class="sidebar-link-btn">Quick search <span class="kbd-hint">⌘K</span></button>
-          <button id="shortcutsBtn" type="button" class="sidebar-link-btn">Shortcuts <span class="kbd-hint">?</span></button>
-          <button id="activityLogBtn" type="button" class="sidebar-link-btn">Activity log</button>
-          <button id="themeToggleAppBtn" type="button" class="sidebar-link-btn">Dark mode</button>
-          <button id="logoutBtn" type="button" class="sidebar-link-btn">Sign out / switch</button>
+          <button id="logoutBtn" type="button" class="sidebar-signout-btn" title="Sign out or switch account" aria-label="Sign out or switch account">Sign out</button>
         </div>
       </div>
     </aside>
