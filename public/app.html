@@ -4,8 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Workspace — PulseCare</title>
-  <meta name="description" content="Sign in to the PulseCare clinical appointment and operations workspace.">
-  <meta name="theme-color" content="#0f766e">
+  <meta name="description" content="PulseCare clinical appointment and operations workspace.">
+  <meta name="theme-color" content="#072925">
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="stylesheet" href="/styles.css">
@@ -13,8 +13,8 @@
 <body>
   <a href="#workspaceRoot" class="skip-link">Skip to main workspace</a>
 
-  <!-- Authentication Screen -->
-  <div id="authView" class="auth-wrap">
+  <!-- Authentication Screen (shown when DEMO_MODE is false or after sign out) -->
+  <div id="authView" class="auth-wrap hidden">
     <div class="card auth-card stack-md">
       <div class="list-card-top">
         <a href="/" class="brand">
@@ -68,28 +68,37 @@
   <!-- Authenticated Application Shell -->
   <div id="appShell" class="app-shell hidden">
     <aside id="sidebar" class="sidebar" aria-label="Workspace navigation">
-      <div class="sidebar-brand">
-        <a href="/" class="brand">
-          <img src="/favicon.svg" alt="PulseCare logo" width="26" height="26">
-          <span>PulseCare</span>
-        </a>
+      <div class="sidebar-top">
+        <div class="sidebar-brand">
+          <a href="/" class="brand brand-sidebar">
+            <img src="/favicon.svg" alt="PulseCare logo" width="32" height="32">
+            <span>PulseCare</span>
+          </a>
+        </div>
+        <nav id="navLinks" class="sidebar-nav" aria-label="Role sections"></nav>
+        <div id="sidebarExtras" class="sidebar-extras"></div>
       </div>
-      <nav id="navLinks" class="sidebar-nav" aria-label="Role sections"></nav>
+
       <div class="sidebar-footer">
         <div id="demoRoleSwitcher" class="role-switcher hidden" role="group" aria-label="Switch demo role">
-          <span class="meta-line">Instant demo switcher</span>
+          <span class="sidebar-section-label">Instant demo switcher</span>
           <div class="role-pills">
             <button type="button" class="role-pill" data-demo-role="patient">Patient</button>
             <button type="button" class="role-pill" data-demo-role="doctor">Doctor</button>
             <button type="button" class="role-pill" data-demo-role="admin">Admin</button>
           </div>
         </div>
-        <div class="user-summary">
-          <strong id="currentUserName">User</strong>
-          <span id="currentUserMeta" class="meta-line"></span>
+        <div class="sidebar-user-row">
+          <span id="currentUserAvatar" class="avatar-circle avatar-mint" aria-hidden="true">JD</span>
+          <div class="user-summary">
+            <strong id="currentUserName">User</strong>
+            <span id="currentUserMeta" class="sidebar-user-email"></span>
+          </div>
         </div>
-        <button id="themeToggleAppBtn" type="button" class="btn btn-secondary btn-sm">Dark mode</button>
-        <button id="logoutBtn" type="button" class="btn btn-secondary btn-sm">Sign out / switch</button>
+        <div class="sidebar-footer-links">
+          <button id="themeToggleAppBtn" type="button" class="sidebar-link-btn">Dark mode</button>
+          <button id="logoutBtn" type="button" class="sidebar-link-btn">Sign out / switch</button>
+        </div>
       </div>
     </aside>
 
@@ -97,10 +106,10 @@
       <div id="demoBanner" class="demo-banner hidden" role="note">
         Demo Environment — Portfolio showcase only; do not enter real personal health information.
       </div>
-      <header class="topbar">
-        <button id="menuToggleBtn" type="button" class="btn btn-secondary btn-sm mobile-only" aria-label="Toggle navigation menu" aria-expanded="false" aria-controls="sidebar">Menu</button>
-        <span class="muted">PulseCare Clinical Platform</span>
-      </header>
+      <div class="mobile-topbar mobile-only">
+        <button id="menuToggleBtn" type="button" class="btn btn-secondary btn-sm" aria-label="Toggle navigation menu" aria-expanded="false" aria-controls="sidebar">Menu</button>
+        <span class="mobile-brand-text">PulseCare</span>
+      </div>
       <main id="workspaceRoot" class="workspace-content" tabindex="-1"></main>
     </div>
   </div>

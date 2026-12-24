@@ -1,6 +1,6 @@
 import { apiFetch, clearSession, getAuthState, restoreSession, setSession } from './api.js';
 import { initThemeToggle, setButtonLoading, showToast } from './dom.js';
-import { renderPatientDashboard } from './views/patient.js';
+import { renderPatientDashboard, renderPatientSidebarExtras } from './views/patient.js';
 import { renderDoctorDashboard } from './views/doctor.js';
 import { renderAdminDashboard } from './views/admin.js';
 import { renderAnalyticsDashboard } from './views/analytics.js';
@@ -8,6 +8,45 @@ import { renderSuperAdminDashboard } from './views/superadmin.js';
 
 let publicConfig = null;
 let currentTab = null;
+let latestPatientCounts = { upcomingCount: 0, prescriptions: [] };
+
+const NAV_ICONS = {
+  patient:
+    '<svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>',
+  'patient-appointments':
+    '<svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+  'patient-prescriptions':
+    '<svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6l1 4H8l1-4z"/><rect x="6" y="7" width="12" height="14" rx="2"/><path d="M12 11v6M9 14h6"/></svg>',
+  'patient-summaries':
+    '<svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h6"/></svg>',
+  'patient-waitlist':
+    '<svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>',
+  doctor:
+    '<svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.8 2.3A.3.3 0 1 0 5 2H4a2 2 0 0 0-2 2v5a6 6 0 0 0 6 6v0a6 6 0 0 0 6-6V4a2 2 0 0 0-2-2h-1"/><path d="M8 15v1a6 6 0 0 0 6 6v0a6 6 0 0 0 6-6v-4"/><circle cx="20" cy="10" r="2"/></svg>',
+  admin:
+    '<svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>',
+  analytics:
+    '<svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 20V10M12 20V4M6 20v-6"/></svg>',
+  superadmin:
+    '<svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>',
+};
+
+function createSvgIcon(id) {
+  const parser = new DOMParser();
+  const doc = parser.parseFromString(NAV_ICONS[id] || NAV_ICONS.patient, 'image/svg+xml');
+  return doc.documentElement;
+}
+
+function getInitials(name) {
+  const parts = String(name || 'U')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  return parts
+    .slice(0, 2)
+    .map((p) => p[0].toUpperCase())
+    .join('');
+}
 
 function toggleMobileSidebar(open) {
   const sidebar = document.getElementById('sidebar');
@@ -82,7 +121,15 @@ function switchAuthMode(mode) {
 }
 
 function getAllowedTabs(role) {
-  if (role === 'patient') return [{ id: 'patient', label: 'Patient Booking' }];
+  if (role === 'patient') {
+    return [
+      { id: 'patient', label: 'Patient Booking' },
+      { id: 'patient-appointments', label: 'My Appointments', badgeKey: 'upcomingCount' },
+      { id: 'patient-prescriptions', label: 'Prescriptions' },
+      { id: 'patient-summaries', label: 'Visit Summaries' },
+      { id: 'patient-waitlist', label: 'My Waitlist' },
+    ];
+  }
   if (role === 'doctor') {
     return [
       { id: 'doctor', label: 'Doctor Agenda' },
@@ -96,6 +143,25 @@ function getAllowedTabs(role) {
   ];
 }
 
+function refreshPatientBadge() {
+  const badge = document.querySelector('[data-nav-badge="upcomingCount"]');
+  if (badge) {
+    badge.textContent = String(latestPatientCounts.upcomingCount || 0);
+    badge.classList.toggle('hidden', !latestPatientCounts.upcomingCount);
+  }
+}
+
+function syncPatientSidebarExtras() {
+  const extras = document.getElementById('sidebarExtras');
+  const { user } = getAuthState();
+  if (!extras) return;
+  if (user?.role === 'patient') {
+    renderPatientSidebarExtras(extras, latestPatientCounts.prescriptions, syncPatientSidebarExtras);
+  } else {
+    extras.replaceChildren();
+  }
+}
+
 async function activateTab(tabId) {
   currentTab = tabId;
   toggleMobileSidebar(false);
@@ -106,11 +172,25 @@ async function activateTab(tabId) {
   });
 
   const main = document.getElementById('workspaceRoot');
-  if (tabId === 'patient') await renderPatientDashboard(main, publicConfig);
-  else if (tabId === 'doctor') await renderDoctorDashboard(main);
-  else if (tabId === 'admin') await renderAdminDashboard(main);
-  else if (tabId === 'analytics') await renderAnalyticsDashboard(main);
-  else if (tabId === 'superadmin') await renderSuperAdminDashboard(main, publicConfig);
+  const { user } = getAuthState();
+
+  if (tabId.startsWith('patient')) {
+    await renderPatientDashboard(main, publicConfig, user, tabId, {
+      onCountsUpdate: (counts) => {
+        latestPatientCounts = counts;
+        refreshPatientBadge();
+        syncPatientSidebarExtras();
+      },
+    });
+  } else if (tabId === 'doctor') {
+    await renderDoctorDashboard(main);
+  } else if (tabId === 'admin') {
+    await renderAdminDashboard(main);
+  } else if (tabId === 'analytics') {
+    await renderAnalyticsDashboard(main);
+  } else if (tabId === 'superadmin') {
+    await renderSuperAdminDashboard(main, publicConfig);
+  }
 }
 
 function renderAppShell() {
@@ -124,7 +204,9 @@ function renderAppShell() {
   document.getElementById('appShell').classList.remove('hidden');
 
   document.getElementById('currentUserName').textContent = user.name;
-  document.getElementById('currentUserMeta').textContent = `${user.role} · ${user.email}`;
+  document.getElementById('currentUserMeta').textContent = user.email;
+  const avatar = document.getElementById('currentUserAvatar');
+  if (avatar) avatar.textContent = getInitials(user.name);
 
   const demoBanner = document.getElementById('demoBanner');
   demoBanner.classList.toggle('hidden', !publicConfig?.demoMode);
@@ -146,11 +228,28 @@ function renderAppShell() {
     btn.type = 'button';
     btn.className = 'nav-btn';
     btn.dataset.tab = t.id;
-    btn.textContent = t.label;
+
+    const left = document.createElement('span');
+    left.className = 'nav-btn-left';
+    left.appendChild(createSvgIcon(t.id));
+    const lbl = document.createElement('span');
+    lbl.textContent = t.label;
+    left.appendChild(lbl);
+    btn.appendChild(left);
+
+    if (t.badgeKey) {
+      const badge = document.createElement('span');
+      badge.className = 'nav-badge hidden';
+      badge.dataset.navBadge = t.badgeKey;
+      badge.textContent = '0';
+      btn.appendChild(badge);
+    }
+
     btn.addEventListener('click', () => activateTab(t.id));
     nav.appendChild(btn);
   }
 
+  syncPatientSidebarExtras();
   activateTab(tabs[0].id);
 }
 
@@ -243,7 +342,6 @@ async function init() {
   const requestedRole = params.get('role');
   const validRole = ['patient', 'doctor', 'admin'].includes(requestedRole) ? requestedRole : null;
 
-  // Instant zero-login entry in DEMO_MODE!
   if (publicConfig?.demoMode && validRole) {
     await enterDemoRole(validRole);
     return;

@@ -11,8 +11,11 @@ let activeHold = null;
 let holdTimer = null;
 let selectedDoctor = null;
 let selectedDate = formatDateOnly(new Date(Date.now() + 86_400_000));
-let selectedSlot = null;
+let pendingSlot = null;
 let doctorsCache = [];
+let appointmentsCache = [];
+let waitlistCache = [];
+let currentSlots = [];
 
 function clearHoldTimer() {
   if (holdTimer) {
@@ -21,80 +24,589 @@ function clearHoldTimer() {
   }
 }
 
-function updateStepper(step) {
-  document.querySelectorAll('#bookingStepper [data-step]').forEach((el) => {
-    const n = Number(el.dataset.step);
-    el.classList.toggle('active', n === step);
-    el.classList.toggle('done', n < step);
-    el.setAttribute('aria-current', n === step ? 'step' : 'false');
-  });
+function getInitials(name) {
+  const clean = String(name || '')
+    .replace(/^dr\.?\s+/i, '')
+    .trim();
+  const parts = clean.split(/\s+/).filter(Boolean);
+  if (!parts.length) return 'DR';
+  return parts
+    .slice(0, 2)
+    .map((p) => p[0].toUpperCase())
+    .join('');
 }
 
-function renderAiBadge(source, status) {
-  const badge = document.createElement('span');
-  if (status === 'pending') {
-    badge.className = 'badge badge-amber';
-    badge.textContent = 'Summary generating...';
-  } else if (source === 'llm') {
-    badge.className = 'badge badge-teal';
-    badge.textContent = 'AI-generated · Not medical advice';
-  } else if (source === 'rules') {
-    badge.className = 'badge badge-slate';
-    badge.textContent = 'Rules-based fallback · Not medical advice';
-  } else {
-    badge.className = 'badge badge-slate';
-    badge.textContent = 'Clinician note';
+function shortDoctorSurname(name) {
+  const clean = String(name || '')
+    .replace(/^dr\.?\s+/i, '')
+    .trim();
+  const parts = clean.split(/\s+/).filter(Boolean);
+  return parts.length > 1 ? `Dr. ${parts[parts.length - 1]}` : `Dr. ${clean}`;
+}
+
+function firstName(name) {
+  return (
+    String(name || 'there')
+      .trim()
+      .split(/\s+/)[0] || 'there'
+  );
+}
+
+function formatDayLabel(dateStr, timezone) {
+  try {
+    const dt = new Date(`${dateStr}T12:00:00Z`);
+    return new Intl.DateTimeFormat('en-GB', {
+      weekday: 'short',
+      day: 'numeric',
+      month: 'short',
+      ...(timezone ? { timeZone: timezone } : {}),
+    }).format(dt);
+  } catch {
+    return dateStr;
   }
-  return badge;
 }
 
-export async function renderPatientDashboard(container, publicConfig) {
+function formatHeroTime(iso, timezone) {
+  try {
+    const dt = new Date(iso);
+    const dayPart = new Intl.DateTimeFormat('en-GB', {
+      weekday: 'short',
+      day: 'numeric',
+      month: 'short',
+      ...(timezone ? { timeZone: timezone } : {}),
+    }).format(dt);
+    const timePart = new Intl.DateTimeFormat('en-GB', {
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+      ...(timezone ? { timeZone: timezone } : {}),
+    }).format(dt);
+    return `${dayPart} · ${timePart}`;
+  } catch {
+    return formatLocalDateTime(iso, timezone);
+  }
+}
+
+function formatCompactDateTime(iso, timezone) {
+  try {
+    const dt = new Date(iso);
+    const dayPart = new Intl.DateTimeFormat('en-GB', {
+      day: 'numeric',
+      month: 'short',
+      ...(timezone ? { timeZone: timezone } : {}),
+    }).format(dt);
+    const timePart = new Intl.DateTimeFormat('en-GB', {
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+      ...(timezone ? { timeZone: timezone } : {}),
+    }).format(dt);
+    return `${dayPart}, ${timePart}`;
+  } catch {
+    return formatLocalDateTime(iso, timezone);
+  }
+}
+
+function relativeDayTag(iso, timezone) {
+  try {
+    const now = new Date();
+    const target = new Date(iso);
+    const fmt = (d) =>
+      new Intl.DateTimeFormat('en-CA', {
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        ...(timezone ? { timeZone: timezone } : {}),
+      }).format(d);
+    const todayStr = fmt(now);
+    const tomorrowStr = fmt(new Date(now.getTime() + 86_400_000));
+    const targetStr = fmt(target);
+    if (targetStr === todayStr) return 'TODAY';
+    if (targetStr === tomorrowStr) return 'TOMORROW';
+    return 'UPCOMING';
+  } catch {
+    return 'UPCOMING';
+  }
+}
+
+function getTakenKey(medName) {
+  const today = formatDateOnly(new Date());
+  return `pulsecare_med_taken_${today}_${medName}`;
+}
+
+function isMedTakenToday(medName) {
+  try {
+    return sessionStorage.getItem(getTakenKey(medName)) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function setMedTakenToday(medName, taken) {
+  try {
+    if (taken) sessionStorage.setItem(getTakenKey(medName), '1');
+    else sessionStorage.removeItem(getTakenKey(medName));
+  } catch {
+    // ignore storage limits
+  }
+}
+
+function parseDaysCount(duration) {
+  const m = String(duration || '')
+    .toLowerCase()
+    .match(/(\d+)\s*(day|week|month)/);
+  if (!m) return 14;
+  const n = Number(m[1]);
+  if (m[2].startsWith('w')) return n * 7;
+  if (m[2].startsWith('m')) return n * 30;
+  return n;
+}
+
+function extractPrescriptions(appointments) {
+  const list = [];
+  for (const a of appointments) {
+    if (a.visit_note && Array.isArray(a.visit_note.prescription)) {
+      for (const rx of a.visit_note.prescription) {
+        list.push({
+          ...rx,
+          appointmentId: a.id,
+          doctorName: a.doctor_name,
+          specialisation: a.specialisation,
+          visitDate: a.slot_start,
+          timezone: a.timezone,
+        });
+      }
+    }
+  }
+  return list;
+}
+
+function updateSidebarFromData(callbacks) {
+  const now = Date.now();
+  const upcoming = appointmentsCache.filter(
+    (a) => a.status === 'confirmed' && new Date(a.slot_start).getTime() >= now - 3600_000
+  );
+  if (callbacks?.onCountsUpdate) {
+    callbacks.onCountsUpdate({
+      upcomingCount: upcoming.length,
+      prescriptions: extractPrescriptions(appointmentsCache),
+    });
+  }
+}
+
+export function renderPatientSidebarExtras(container, prescriptions, onRefresh) {
+  container.replaceChildren();
+
+  if (prescriptions && prescriptions.length > 0) {
+    const med = prescriptions[0];
+    const totalDays = Math.max(1, parseDaysCount(med.duration));
+    const elapsedDays = Math.min(
+      totalDays,
+      Math.max(1, Math.floor((Date.now() - new Date(med.visitDate).getTime()) / 86_400_000) + 1)
+    );
+    const taken = isMedTakenToday(med.medicine);
+    const pct = Math.min(100, Math.round((elapsedDays / totalDays) * 100));
+
+    const medCard = document.createElement('div');
+    medCard.className = 'sidebar-card';
+    const eyebrow = document.createElement('span');
+    eyebrow.className = 'sidebar-card-eyebrow';
+    eyebrow.textContent = "Today's medication";
+    const title = document.createElement('p');
+    title.className = 'sidebar-card-title';
+    title.textContent = med.medicine;
+    const sub = document.createElement('p');
+    sub.className = 'sidebar-card-sub';
+    sub.textContent = `${med.dosage} · ${String(med.frequency).replace(/_/g, ' ')}`;
+    const bar = document.createElement('div');
+    bar.className = 'sidebar-progress';
+    const fill = document.createElement('div');
+    fill.className = 'sidebar-progress-fill';
+    fill.style.width = `${pct}%`;
+    bar.appendChild(fill);
+    const dayLbl = document.createElement('p');
+    dayLbl.className = 'sidebar-card-sub';
+    dayLbl.textContent = `Day ${elapsedDays} of ${totalDays}`;
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = taken ? 'btn btn-ghost-dark btn-sm btn-block' : 'btn btn-mint btn-sm btn-block';
+    btn.textContent = taken ? 'Taken today ✓' : 'Mark as taken';
+    btn.addEventListener('click', () => {
+      const next = !isMedTakenToday(med.medicine);
+      setMedTakenToday(med.medicine, next);
+      showToast(
+        next ? `Marked ${med.medicine} as taken for today.` : `Unmarked ${med.medicine}.`,
+        next ? 'success' : 'info',
+        2500
+      );
+      if (onRefresh) onRefresh();
+    });
+
+    medCard.append(eyebrow, title, sub, bar, dayLbl, btn);
+    container.appendChild(medCard);
+  }
+
+  const helpCard = document.createElement('div');
+  helpCard.className = 'sidebar-urgent-card';
+  const hTitle = document.createElement('strong');
+  hTitle.textContent = 'Need urgent help?';
+  const hText = document.createElement('p');
+  hText.append(document.createTextNode("Don't wait for an appointment. In India, call "));
+  const num = document.createElement('span');
+  num.className = 'urgent-num';
+  num.textContent = '112';
+  hText.append(num, document.createTextNode('.'));
+  helpCard.append(hTitle, hText);
+  container.appendChild(helpCard);
+}
+
+function buildGreetingHeader(user, publicConfig, customSubtitle) {
+  const row = document.createElement('header');
+  row.className = 'greeting-row';
+
+  const left = document.createElement('div');
+  const h1 = document.createElement('h1');
+  h1.className = 'greeting-title';
+  h1.textContent = `Good to see you, ${firstName(user?.name)}`;
+  const sub = document.createElement('p');
+  sub.className = 'greeting-sub';
+  sub.textContent = customSubtitle;
+  left.append(h1, sub);
+
+  const pill = document.createElement('span');
+  pill.className = 'clinic-pill';
+  pill.textContent = `PulseCare Clinical Platform · ${publicConfig?.clinicTimezone || 'Asia/Kolkata'}`;
+  row.append(left, pill);
+  return row;
+}
+
+function buildStepper(activeStep) {
+  const ol = document.createElement('ol');
+  ol.id = 'bookingStepper';
+  ol.className = 'stepper';
+  ['Doctor', 'Date & slot', 'Symptoms & confirm'].forEach((label, idx) => {
+    const n = idx + 1;
+    const li = document.createElement('li');
+    li.dataset.step = String(n);
+    li.className = n === activeStep ? 'active' : n < activeStep ? 'done' : '';
+    li.setAttribute('aria-current', n === activeStep ? 'step' : 'false');
+    const num = document.createElement('span');
+    num.className = 'step-num';
+    num.textContent = String(n);
+    li.append(num, document.createTextNode(label));
+    ol.appendChild(li);
+  });
+  return ol;
+}
+
+function summaryNoticeText(symptomForm, visitNote) {
+  const sources = [symptomForm?.ai_source, visitNote?.ai_source].filter(Boolean);
+  if (!sources.length) return null;
+  if (sources.every((s) => s === 'rules')) {
+    return sources.length > 1
+      ? 'Both summaries: rules-based fallback · not medical advice'
+      : 'Summary: rules-based fallback · not medical advice';
+  }
+  if (sources.every((s) => s === 'llm')) {
+    return sources.length > 1
+      ? 'Both summaries: AI-generated · not medical advice'
+      : 'Summary: AI-generated · not medical advice';
+  }
+  return 'Summaries include automated assistance · not medical advice';
+}
+
+function buildNextVisitCard(nextAppt, onCancelled) {
+  const card = document.createElement('section');
+  card.className = 'next-visit-hero';
+  card.setAttribute('aria-label', 'Next upcoming appointment');
+
+  if (!nextAppt) {
+    const eye = document.createElement('span');
+    eye.className = 'next-visit-eyebrow';
+    eye.textContent = 'NEXT VISIT';
+    const title = document.createElement('p');
+    title.className = 'next-visit-date';
+    title.textContent = 'No visit scheduled';
+    const sub = document.createElement('p');
+    sub.className = 'next-visit-doc';
+    sub.textContent = 'Pick a doctor and time slot to book your next consultation.';
+    card.append(eye, title, sub);
+    return card;
+  }
+
+  const top = document.createElement('div');
+  top.className = 'list-card-top';
+  const eye = document.createElement('span');
+  eye.className = 'next-visit-eyebrow';
+  eye.textContent = `NEXT VISIT · ${relativeDayTag(nextAppt.slot_start, nextAppt.timezone)}`;
+  const badge = document.createElement('span');
+  badge.className = 'badge badge-glass';
+  badge.textContent = nextAppt.status.toUpperCase();
+  top.append(eye, badge);
+
+  const mid = document.createElement('div');
+  const dateEl = document.createElement('p');
+  dateEl.className = 'next-visit-date';
+  dateEl.textContent = formatHeroTime(nextAppt.slot_start, nextAppt.timezone);
+  const docEl = document.createElement('p');
+  docEl.className = 'next-visit-doc';
+  docEl.textContent = `${nextAppt.doctor_name} · ${nextAppt.specialisation}`;
+  mid.append(dateEl, docEl);
+
+  const actions = document.createElement('div');
+  actions.className = 'next-visit-actions';
+
+  const icsBtn = document.createElement('button');
+  icsBtn.type = 'button';
+  icsBtn.className = 'btn btn-white btn-sm';
+  icsBtn.textContent = 'Add to calendar (.ics)';
+  icsBtn.addEventListener('click', () =>
+    downloadAuthenticatedFile(
+      `/patients/appointments/${nextAppt.id}/calendar.ics`,
+      `pulsecare-${nextAppt.id.slice(0, 8)}.ics`
+    ).catch((e) => showToast(e.message, 'error'))
+  );
+
+  const cancelBtn = document.createElement('button');
+  cancelBtn.type = 'button';
+  cancelBtn.className = 'btn btn-ghost-dark btn-sm';
+  cancelBtn.textContent = 'Cancel visit';
+  cancelBtn.addEventListener('click', async () => {
+    const ok = await showConfirmDialog({
+      title: 'Cancel this visit?',
+      message: `Cancel your visit with ${nextAppt.doctor_name} on ${formatHeroTime(nextAppt.slot_start, nextAppt.timezone)}?`,
+      confirmLabel: 'Cancel visit',
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      await apiFetch(`/patients/appointments/${nextAppt.id}/cancel`, { method: 'POST' });
+      showToast('Appointment cancelled.', 'info');
+      onCancelled();
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  });
+
+  actions.append(icsBtn, cancelBtn);
+  card.append(top, mid, actions);
+  return card;
+}
+
+function buildPastVisitCard(pastAppt) {
+  const card = document.createElement('section');
+  card.className = 'card';
+
+  const top = document.createElement('div');
+  top.className = 'list-card-top';
+  const title = document.createElement('h3');
+  title.textContent = 'Past visit';
+  if (!pastAppt) {
+    top.appendChild(title);
+    const p = document.createElement('p');
+    p.className = 'muted';
+    p.textContent = 'Completed visit summaries and prescriptions will appear here.';
+    card.append(top, p);
+    return card;
+  }
+
+  const badge = document.createElement('span');
+  badge.className = 'badge badge-teal';
+  badge.textContent = 'COMPLETED';
+  top.append(title, badge);
+
+  const meta = document.createElement('p');
+  meta.className = 'meta-line';
+  meta.textContent = `${pastAppt.doctor_name} · ${pastAppt.specialisation} · ${formatCompactDateTime(pastAppt.slot_start, pastAppt.timezone)}`;
+
+  const timeline = document.createElement('div');
+  timeline.className = 'timeline';
+
+  if (pastAppt.symptom_form) {
+    const item = document.createElement('div');
+    item.className = 'timeline-item';
+    const dot = document.createElement('span');
+    dot.className = 'timeline-dot';
+    dot.setAttribute('aria-hidden', 'true');
+    const t = document.createElement('p');
+    t.className = 'timeline-title';
+    t.textContent = 'Pre-visit triage';
+    const c = document.createElement('p');
+    c.className = 'timeline-copy';
+    c.textContent =
+      pastAppt.symptom_form.ai_summary?.chief_complaint || pastAppt.symptom_form.symptoms;
+    item.append(dot, t, c);
+    timeline.appendChild(item);
+  }
+
+  if (pastAppt.visit_note) {
+    const item = document.createElement('div');
+    item.className = 'timeline-item';
+    const dot = document.createElement('span');
+    dot.className = 'timeline-dot';
+    dot.setAttribute('aria-hidden', 'true');
+    const t = document.createElement('p');
+    t.className = 'timeline-title';
+    t.textContent = 'Visit summary & prescription';
+    const c = document.createElement('p');
+    c.className = 'timeline-copy';
+    c.textContent = pastAppt.visit_note.ai_patient_summary || pastAppt.visit_note.notes;
+    item.append(dot, t, c);
+
+    if (Array.isArray(pastAppt.visit_note.prescription)) {
+      for (const rx of pastAppt.visit_note.prescription.slice(0, 2)) {
+        const box = document.createElement('div');
+        box.className = 'rx-chip-box';
+        const rxName = document.createElement('strong');
+        rxName.textContent = `${rx.medicine} ${rx.dosage}`;
+        const rxMeta = document.createElement('span');
+        const freq = String(rx.frequency || 'daily').replace(/_/g, ' ');
+        rxMeta.textContent = `${freq.charAt(0).toUpperCase() + freq.slice(1)} · ${rx.duration}`;
+        box.append(rxName, rxMeta);
+        item.appendChild(box);
+      }
+    }
+    timeline.appendChild(item);
+  }
+
+  card.append(top, meta, timeline);
+
+  const noticeText = summaryNoticeText(pastAppt.symptom_form, pastAppt.visit_note);
+  if (noticeText) {
+    const notice = document.createElement('div');
+    notice.className = 'fallback-notice';
+    notice.textContent = noticeText;
+    card.appendChild(notice);
+  }
+
+  const printBtn = document.createElement('button');
+  printBtn.type = 'button';
+  printBtn.className = 'btn btn-secondary btn-block';
+  printBtn.textContent = 'Print / Save PDF';
+  printBtn.addEventListener('click', () => window.print());
+  card.appendChild(printBtn);
+  return card;
+}
+
+function buildWaitlistCard(entries, onLeave) {
+  const card = document.createElement('section');
+  card.className = 'card stack-sm';
+  const h3 = document.createElement('h3');
+  h3.textContent = 'My waitlist';
+  card.appendChild(h3);
+
+  if (!entries.length) {
+    const p = document.createElement('p');
+    p.className = 'muted';
+    p.textContent = 'You are not on any waitlists.';
+    card.appendChild(p);
+    return card;
+  }
+
+  for (const e of entries) {
+    const row = document.createElement('div');
+    row.className = 'list-card-top';
+    const info = document.createElement('div');
+    const name = document.createElement('strong');
+    name.textContent = e.doctor_name;
+    const sub = document.createElement('div');
+    sub.className = 'meta-line';
+    sub.textContent = `${e.preferred_date} · ${e.status}`;
+    info.append(name, sub);
+
+    const leaveBtn = document.createElement('button');
+    leaveBtn.type = 'button';
+    leaveBtn.className = 'btn btn-secondary btn-sm';
+    leaveBtn.textContent = 'Leave';
+    leaveBtn.addEventListener('click', () => onLeave(e.id));
+    row.append(info, leaveBtn);
+    card.appendChild(row);
+  }
+  return card;
+}
+
+async function fetchPatientData() {
+  const [apptsData, wlData] = await Promise.all([
+    apiFetch('/patients/my-appointments'),
+    apiFetch('/patients/waitlist'),
+  ]);
+  appointmentsCache = apptsData.appointments || [];
+  waitlistCache = wlData.waitlist || [];
+}
+
+function computeUpcomingSubtitle() {
+  const now = Date.now();
+  const upcoming = appointmentsCache.filter(
+    (a) => a.status === 'confirmed' && new Date(a.slot_start).getTime() >= now - 3600_000
+  );
+  if (!upcoming.length) return 'No upcoming visits — pick a doctor and slot to book.';
+  if (upcoming.length === 1) {
+    const tag = relativeDayTag(upcoming[0].slot_start, upcoming[0].timezone).toLowerCase();
+    return tag === 'today' || tag === 'tomorrow'
+      ? `You have 1 upcoming appointment ${tag}.`
+      : `You have 1 upcoming appointment.`;
+  }
+  return `You have ${upcoming.length} upcoming appointments scheduled.`;
+}
+
+export async function renderPatientDashboard(container, publicConfig, user, activeView, callbacks) {
   clearHoldTimer();
   container.replaceChildren();
 
-  const layout = document.createElement('div');
-  layout.className = 'stack-lg';
+  try {
+    await fetchPatientData();
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
+  updateSidebarFromData(callbacks);
 
-  // Section 1: Booking Stepper Card
+  const view = activeView || 'patient';
+
+  if (view === 'patient-appointments') {
+    renderAppointmentsView(container, user, publicConfig, callbacks);
+    return;
+  }
+  if (view === 'patient-prescriptions') {
+    renderPrescriptionsView(container, user, publicConfig, callbacks);
+    return;
+  }
+  if (view === 'patient-summaries') {
+    renderSummariesView(container, user, publicConfig);
+    return;
+  }
+  if (view === 'patient-waitlist') {
+    renderWaitlistOnlyView(container, user, publicConfig, callbacks);
+    return;
+  }
+
+  // Default: Patient Booking Hero Dashboard (exact 2-column layout)
+  container.appendChild(buildGreetingHeader(user, publicConfig, computeUpcomingSubtitle()));
+
+  const grid = document.createElement('div');
+  grid.className = 'patient-grid';
+
+  // LEFT COLUMN: Book an appointment card
   const bookCard = document.createElement('section');
   bookCard.className = 'card';
   bookCard.setAttribute('aria-labelledby', 'bookTitle');
 
-  const bookHeader = document.createElement('div');
-  bookHeader.className = 'card-header';
-  const bookHeaderText = document.createElement('div');
   const bookTitle = document.createElement('h2');
   bookTitle.id = 'bookTitle';
-  bookTitle.textContent = 'Book an Appointment';
+  bookTitle.textContent = 'Book an appointment';
   const bookSub = document.createElement('p');
   bookSub.className = 'muted';
-  bookSub.textContent = 'Atomic slot holds prevent double-booking across concurrent requests.';
-  bookHeaderText.append(bookTitle, bookSub);
-  const clinicTzBadge = document.createElement('span');
-  clinicTzBadge.className = 'badge badge-teal';
-  clinicTzBadge.id = 'clinicTzBadge';
-  clinicTzBadge.textContent = publicConfig?.clinicTimezone || 'Clinic timezone';
-  bookHeader.append(bookHeaderText, clinicTzBadge);
+  bookSub.textContent = 'Your slot is held while you book, so no one else can take it.';
 
-  const stepper = document.createElement('ol');
-  stepper.id = 'bookingStepper';
-  stepper.className = 'stepper';
-  ['Doctor', 'Date & Slot', 'Symptoms & Confirm'].forEach((label, idx) => {
-    const li = document.createElement('li');
-    li.dataset.step = String(idx + 1);
-    li.textContent = `${idx + 1}. ${label}`;
-    stepper.appendChild(li);
-  });
+  const stepperWrap = document.createElement('div');
+  stepperWrap.appendChild(buildStepper(2));
 
-  // Hold banner (shown when active hold exists)
   const holdBanner = document.createElement('div');
-  holdBanner.id = 'activeHoldBanner';
   holdBanner.className = 'hold-banner hidden';
   holdBanner.setAttribute('aria-live', 'polite');
 
-  // Filter row
-  const filterRow = document.createElement('div');
-  filterRow.className = 'form-row';
+  const filterBar = document.createElement('div');
+  filterBar.className = 'filter-bar';
   const specInput = document.createElement('input');
   specInput.type = 'search';
   specInput.className = 'input';
@@ -106,31 +618,30 @@ export async function renderPatientDashboard(container, publicConfig) {
   dateInput.className = 'input';
   dateInput.min = formatDateOnly(new Date());
   dateInput.value = selectedDate;
-  dateInput.setAttribute('aria-label', 'Preferred appointment date');
+  dateInput.setAttribute('aria-label', 'Appointment date');
 
-  const searchBtn = document.createElement('button');
-  searchBtn.type = 'button';
-  searchBtn.className = 'btn btn-secondary';
-  searchBtn.textContent = 'Filter doctors';
-
-  filterRow.append(specInput, dateInput, searchBtn);
+  const filterBtn = document.createElement('button');
+  filterBtn.type = 'button';
+  filterBtn.className = 'btn btn-secondary';
+  filterBtn.textContent = 'Filter doctors';
+  filterBar.append(specInput, dateInput, filterBtn);
 
   const doctorsGrid = document.createElement('div');
-  doctorsGrid.className = 'card-grid';
-  doctorsGrid.setAttribute('aria-live', 'polite');
+  doctorsGrid.className = 'doctor-grid-2x2';
+  doctorsGrid.setAttribute('role', 'radiogroup');
+  doctorsGrid.setAttribute('aria-label', 'Choose a doctor');
 
-  const slotsArea = document.createElement('div');
-  slotsArea.className = 'slots-area';
+  const timesSection = document.createElement('div');
+  timesSection.className = 'times-section';
 
-  const symptomsBox = document.createElement('form');
-  symptomsBox.className = 'stack-sm hidden';
-  symptomsBox.id = 'confirmHoldForm';
+  const symptomsForm = document.createElement('form');
+  symptomsForm.className = 'stack-sm hidden';
   const symLabel = document.createElement('label');
-  symLabel.setAttribute('for', 'symptomsInput');
   symLabel.className = 'label';
-  symLabel.textContent = 'Pre-visit symptoms (minimum 5 characters — demo text only, no real PHI)';
+  symLabel.setAttribute('for', 'symptomsTextarea');
+  symLabel.textContent = 'Pre-visit symptoms (min 5 characters — demo text only, no real PHI)';
   const symTextarea = document.createElement('textarea');
-  symTextarea.id = 'symptomsInput';
+  symTextarea.id = 'symptomsTextarea';
   symTextarea.className = 'input';
   symTextarea.rows = 3;
   symTextarea.maxLength = 2000;
@@ -148,39 +659,254 @@ export async function renderPatientDashboard(container, publicConfig) {
   releaseBtn.className = 'btn btn-secondary';
   releaseBtn.textContent = 'Release hold';
   symActions.append(confirmBtn, releaseBtn);
-  symptomsBox.append(symLabel, symTextarea, symActions);
+  symptomsForm.append(symLabel, symTextarea, symActions);
 
-  bookCard.append(bookHeader, stepper, holdBanner, filterRow, doctorsGrid, slotsArea, symptomsBox);
+  bookCard.append(
+    bookTitle,
+    bookSub,
+    stepperWrap,
+    holdBanner,
+    filterBar,
+    doctorsGrid,
+    timesSection,
+    symptomsForm
+  );
 
-  // Section 2: My Appointments + Waitlist
-  const apptsCard = document.createElement('section');
-  apptsCard.className = 'card';
-  const apptsHeader = document.createElement('div');
-  apptsHeader.className = 'card-header';
-  const apptsTitle = document.createElement('h2');
-  apptsTitle.textContent = 'My Appointments';
-  const refreshBtn = document.createElement('button');
-  refreshBtn.type = 'button';
-  refreshBtn.className = 'btn btn-secondary btn-sm';
-  refreshBtn.textContent = 'Refresh';
-  apptsHeader.append(apptsTitle, refreshBtn);
+  // RIGHT COLUMN: Next visit + Past visit + Waitlist
+  const rightCol = document.createElement('div');
+  rightCol.className = 'patient-right-col';
 
-  const apptsList = document.createElement('div');
-  apptsList.className = 'stack-sm';
-  apptsCard.append(apptsHeader, apptsList);
+  function renderRightCol() {
+    rightCol.replaceChildren();
+    const now = Date.now();
+    const nextAppt = appointmentsCache
+      .filter((a) => a.status === 'confirmed' && new Date(a.slot_start).getTime() >= now - 3600_000)
+      .sort((a, b) => new Date(a.slot_start).getTime() - new Date(b.slot_start).getTime())[0];
+    const pastAppt = appointmentsCache
+      .filter((a) => a.status === 'completed')
+      .sort((a, b) => new Date(b.slot_start).getTime() - new Date(a.slot_start).getTime())[0];
 
-  const waitlistCard = document.createElement('section');
-  waitlistCard.className = 'card';
-  const wlTitle = document.createElement('h2');
-  wlTitle.textContent = 'My Waitlist';
-  const wlList = document.createElement('div');
-  wlList.className = 'stack-sm';
-  waitlistCard.append(wlTitle, wlList);
+    rightCol.append(
+      buildNextVisitCard(nextAppt, async () => {
+        await fetchPatientData();
+        updateSidebarFromData(callbacks);
+        renderRightCol();
+        loadSlots();
+      }),
+      buildPastVisitCard(pastAppt),
+      buildWaitlistCard(waitlistCache, async (id) => {
+        try {
+          await apiFetch(`/patients/waitlist/${id}`, { method: 'DELETE' });
+          showToast('Removed from waitlist.', 'info');
+          await fetchPatientData();
+          renderRightCol();
+        } catch (err) {
+          showToast(err.message, 'error');
+        }
+      })
+    );
+  }
 
-  layout.append(bookCard, apptsCard, waitlistCard);
-  container.appendChild(layout);
+  function setStep(step) {
+    stepperWrap.replaceChildren(buildStepper(step));
+  }
 
-  updateStepper(1);
+  function renderHoldCountdown() {
+    clearHoldTimer();
+    if (!activeHold) {
+      holdBanner.classList.add('hidden');
+      symptomsForm.classList.add('hidden');
+      return;
+    }
+    holdBanner.classList.remove('hidden');
+    symptomsForm.classList.remove('hidden');
+    setStep(3);
+
+    const tick = () => {
+      if (!activeHold) return;
+      const msLeft = new Date(activeHold.expires_at).getTime() - Date.now();
+      if (msLeft <= 0) {
+        clearHoldTimer();
+        activeHold = null;
+        holdBanner.classList.add('hidden');
+        symptomsForm.classList.add('hidden');
+        showToast('Your slot hold expired and was released.', 'warning');
+        setStep(2);
+        loadSlots();
+        return;
+      }
+      const totalSec = Math.ceil(msLeft / 1000);
+      const m = Math.floor(totalSec / 60);
+      const s = String(totalSec % 60).padStart(2, '0');
+      holdBanner.classList.toggle('hold-urgent', totalSec <= 60);
+      holdBanner.textContent = `Slot held for ${m}:${s} — ${selectedDoctor?.name || ''} at ${formatHeroTime(activeHold.slot_start, selectedDoctor?.timezone)}. Complete symptoms below to confirm.`;
+    };
+
+    tick();
+    holdTimer = setInterval(tick, 1000);
+  }
+
+  function renderDoctors() {
+    doctorsGrid.replaceChildren();
+    if (!doctorsCache.length) {
+      const empty = document.createElement('p');
+      empty.className = 'muted';
+      empty.textContent = 'No active doctors match that specialisation.';
+      doctorsGrid.appendChild(empty);
+      return;
+    }
+
+    doctorsCache.forEach((doc, idx) => {
+      const isSelected = selectedDoctor?.id === doc.id;
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = `doc-card ${isSelected ? 'selected' : ''}`;
+      card.setAttribute('role', 'radio');
+      card.setAttribute('aria-checked', String(isSelected));
+
+      const left = document.createElement('div');
+      left.className = 'doc-card-left';
+      const avatar = document.createElement('span');
+      avatar.className = `avatar-square tone-${idx % 4}`;
+      avatar.setAttribute('aria-hidden', 'true');
+      avatar.textContent = getInitials(doc.name);
+
+      const info = document.createElement('div');
+      info.className = 'doc-card-info';
+      const name = document.createElement('strong');
+      name.textContent = doc.name;
+      const spec = document.createElement('span');
+      spec.className = 'doc-card-spec';
+      spec.textContent = doc.specialisation;
+      const hours = document.createElement('span');
+      hours.className = 'doc-card-hours';
+      const brk =
+        doc.break_start && doc.break_end ? ` · Break ${doc.break_start}–${doc.break_end}` : '';
+      hours.textContent = `${doc.working_hours?.start || '09:00'}–${doc.working_hours?.end || '17:00'}${brk}`;
+      info.append(name, spec, hours);
+      left.append(avatar, info);
+
+      const radio = document.createElement('span');
+      radio.className = 'radio-dot';
+      radio.setAttribute('aria-hidden', 'true');
+
+      card.append(left, radio);
+      card.addEventListener('click', () => {
+        selectedDoctor = doc;
+        pendingSlot = null;
+        renderDoctors();
+        loadSlots();
+      });
+      doctorsGrid.appendChild(card);
+    });
+  }
+
+  function renderSlots() {
+    timesSection.replaceChildren();
+    if (!selectedDoctor) return;
+
+    const header = document.createElement('div');
+    header.className = 'times-header';
+    const h3 = document.createElement('h3');
+    h3.textContent = `Available times · ${formatDayLabel(selectedDate, selectedDoctor.timezone)}`;
+    const docRight = document.createElement('span');
+    docRight.className = 'meta-line';
+    docRight.textContent = selectedDoctor.name;
+    header.append(h3, docRight);
+    timesSection.appendChild(header);
+
+    const availableOnes = currentSlots.filter((s) => s.available);
+    if (!availableOnes.length) {
+      const empty = document.createElement('p');
+      empty.className = 'muted';
+      empty.textContent = 'No open slots remain for this date.';
+      const wlBtn = document.createElement('button');
+      wlBtn.type = 'button';
+      wlBtn.className = 'btn btn-secondary btn-sm';
+      wlBtn.textContent = 'Join waitlist for this date';
+      wlBtn.addEventListener('click', async () => {
+        setButtonLoading(wlBtn, true, 'Joining...');
+        try {
+          const res = await apiFetch(`/patients/doctors/${selectedDoctor.id}/waitlist`, {
+            method: 'POST',
+            body: { preferred_date: selectedDate },
+          });
+          showToast(res.message, 'success');
+          await fetchPatientData();
+          renderRightCol();
+        } catch (err) {
+          showToast(err.message, 'error');
+        } finally {
+          setButtonLoading(wlBtn, false);
+        }
+      });
+      timesSection.append(empty, wlBtn);
+      return;
+    }
+
+    const slotGrid = document.createElement('div');
+    slotGrid.className = 'slot-grid';
+    // Show first 12 slots cleanly in compact rows (keeps booking card tight like mockup)
+    for (const s of currentSlots) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      const isSelected = pendingSlot?.slot_start === s.slot_start;
+      btn.className = `slot-btn ${isSelected ? 'selected' : ''}`;
+      btn.disabled = !s.available;
+      btn.textContent = s.local_time;
+      btn.title = `${s.local_time} (${s.timezone})`;
+      btn.addEventListener('click', () => {
+        pendingSlot = s;
+        renderSlots();
+      });
+      slotGrid.appendChild(btn);
+    }
+    timesSection.appendChild(slotGrid);
+
+    if (!activeHold) {
+      const footer = document.createElement('div');
+      footer.className = 'booking-footer';
+      const selText = document.createElement('span');
+      selText.className = 'meta-line';
+      if (pendingSlot) {
+        selText.append(document.createTextNode('Selected: '));
+        const strong = document.createElement('strong');
+        strong.style.color = 'var(--text)';
+        strong.textContent = `${pendingSlot.local_time} with ${shortDoctorSurname(selectedDoctor.name)}`;
+        selText.appendChild(strong);
+      } else {
+        selText.textContent = 'Select a time slot to continue.';
+      }
+
+      const contBtn = document.createElement('button');
+      contBtn.type = 'button';
+      contBtn.className = 'btn btn-primary';
+      contBtn.disabled = !pendingSlot;
+      contBtn.textContent = 'Continue to symptoms →';
+      contBtn.addEventListener('click', async () => {
+        if (!pendingSlot) return;
+        setButtonLoading(contBtn, true, 'Holding slot...');
+        try {
+          const res = await apiFetch('/patients/appointments', {
+            method: 'POST',
+            body: { doctorId: selectedDoctor.id, slotStart: pendingSlot.slot_start },
+          });
+          activeHold = res.appointment;
+          showToast(res.message, 'success');
+          renderHoldCountdown();
+          await loadSlots();
+          symTextarea.focus();
+        } catch (err) {
+          showToast(err.message, 'error');
+        } finally {
+          setButtonLoading(contBtn, false);
+        }
+      });
+
+      footer.append(selText, contBtn);
+      timesSection.appendChild(footer);
+    }
+  }
 
   async function loadDoctors() {
     doctorsGrid.textContent = 'Loading doctors...';
@@ -190,37 +916,11 @@ export async function renderPatientDashboard(container, publicConfig) {
         `/patients/doctors${q ? `?specialisation=${encodeURIComponent(q)}` : ''}`
       );
       doctorsCache = data.doctors || [];
-      doctorsGrid.replaceChildren();
-      if (!doctorsCache.length) {
-        const empty = document.createElement('p');
-        empty.className = 'muted';
-        empty.textContent = 'No active doctors match that specialisation.';
-        doctorsGrid.appendChild(empty);
-        return;
+      if (!selectedDoctor || !doctorsCache.some((d) => d.id === selectedDoctor.id)) {
+        selectedDoctor = doctorsCache[0] || null;
       }
-
-      for (const doc of doctorsCache) {
-        const card = document.createElement('button');
-        card.type = 'button';
-        card.className = `select-card ${selectedDoctor?.id === doc.id ? 'selected' : ''}`;
-        const name = document.createElement('strong');
-        name.textContent = doc.name;
-        const spec = document.createElement('span');
-        spec.className = 'muted';
-        spec.textContent = doc.specialisation;
-        const meta = document.createElement('span');
-        meta.className = 'meta-line';
-        const brk =
-          doc.break_start && doc.break_end ? ` · Break ${doc.break_start}–${doc.break_end}` : '';
-        meta.textContent = `${doc.working_hours?.start || '09:00'}–${doc.working_hours?.end || '17:00'} ${doc.timezone}${brk}`;
-        card.append(name, spec, meta);
-        card.addEventListener('click', () => {
-          selectedDoctor = doc;
-          loadDoctors();
-          loadSlots();
-        });
-        doctorsGrid.appendChild(card);
-      }
+      renderDoctors();
+      await loadSlots();
     } catch (err) {
       doctorsGrid.textContent = '';
       showToast(err.message, 'error');
@@ -228,113 +928,23 @@ export async function renderPatientDashboard(container, publicConfig) {
   }
 
   async function loadSlots() {
-    if (!selectedDoctor) return;
+    if (!selectedDoctor) {
+      timesSection.replaceChildren();
+      return;
+    }
     selectedDate = dateInput.value;
-    updateStepper(2);
-    slotsArea.replaceChildren();
-
-    const heading = document.createElement('h3');
-    heading.textContent = `Available slots for ${selectedDoctor.name} on ${selectedDate}`;
-    slotsArea.appendChild(heading);
-
     try {
       const data = await apiFetch(
         `/patients/doctors/${selectedDoctor.id}/slots?date=${encodeURIComponent(selectedDate)}`
       );
-
-      if (data.on_leave || !(data.slots || []).some((s) => s.available)) {
-        const msg = document.createElement('p');
-        msg.className = 'muted';
-        msg.textContent = data.on_leave
-          ? `${data.message || 'Doctor is on leave on this date.'}`
-          : 'No open slots remain for this date.';
-        const wlBtn = document.createElement('button');
-        wlBtn.type = 'button';
-        wlBtn.className = 'btn btn-secondary btn-sm';
-        wlBtn.textContent = 'Join waitlist for this date';
-        wlBtn.addEventListener('click', async () => {
-          try {
-            setButtonLoading(wlBtn, true, 'Joining...');
-            const res = await apiFetch(`/patients/doctors/${selectedDoctor.id}/waitlist`, {
-              method: 'POST',
-              body: { preferred_date: selectedDate },
-            });
-            showToast(res.message, 'success');
-            loadWaitlist();
-          } catch (e) {
-            showToast(e.message, 'error');
-          } finally {
-            setButtonLoading(wlBtn, false);
-          }
-        });
-        slotsArea.append(msg, wlBtn);
-        return;
+      currentSlots = data.on_leave ? [] : data.slots || [];
+      if (
+        !pendingSlot ||
+        !currentSlots.some((s) => s.slot_start === pendingSlot.slot_start && s.available)
+      ) {
+        pendingSlot = currentSlots.find((s) => s.available) || null;
       }
-
-      const grid = document.createElement('div');
-      grid.className = 'slot-grid';
-      for (const s of data.slots) {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = `slot-btn ${selectedSlot === s.slot_start ? 'selected' : ''}`;
-        btn.disabled = !s.available;
-        btn.textContent = `${s.local_time} (${s.timezone.split('/').pop()})`;
-        btn.addEventListener('click', () => holdSlot(s));
-        grid.appendChild(btn);
-      }
-      slotsArea.appendChild(grid);
-    } catch (err) {
-      showToast(err.message, 'error');
-    }
-  }
-
-  function startHoldCountdown() {
-    clearHoldTimer();
-    if (!activeHold) {
-      holdBanner.classList.add('hidden');
-      symptomsBox.classList.add('hidden');
-      return;
-    }
-
-    holdBanner.classList.remove('hidden');
-    symptomsBox.classList.remove('hidden');
-    updateStepper(3);
-
-    const tick = () => {
-      if (!activeHold) return;
-      const msLeft = new Date(activeHold.expires_at).getTime() - Date.now();
-      if (msLeft <= 0) {
-        clearHoldTimer();
-        activeHold = null;
-        holdBanner.classList.add('hidden');
-        symptomsBox.classList.add('hidden');
-        showToast('Your slot hold expired and was released.', 'warning');
-        updateStepper(2);
-        loadSlots();
-        return;
-      }
-      const totalSec = Math.ceil(msLeft / 1000);
-      const min = Math.floor(totalSec / 60);
-      const sec = String(totalSec % 60).padStart(2, '0');
-      holdBanner.classList.toggle('hold-urgent', totalSec <= 60);
-      holdBanner.textContent = `Slot held for ${min}:${sec} — ${selectedDoctor?.name || ''} at ${formatLocalDateTime(activeHold.slot_start, selectedDoctor?.timezone)}. Complete symptoms below to confirm.`;
-    };
-
-    tick();
-    holdTimer = setInterval(tick, 1000);
-  }
-
-  async function holdSlot(slot) {
-    try {
-      const res = await apiFetch('/patients/appointments', {
-        method: 'POST',
-        body: { doctorId: selectedDoctor.id, slotStart: slot.slot_start },
-      });
-      activeHold = res.appointment;
-      selectedSlot = slot.slot_start;
-      showToast(res.message, 'success');
-      startHoldCountdown();
-      loadSlots();
+      renderSlots();
     } catch (err) {
       showToast(err.message, 'error');
     }
@@ -345,16 +955,16 @@ export async function renderPatientDashboard(container, publicConfig) {
     try {
       await apiFetch(`/patients/appointments/${activeHold.id}/cancel`, { method: 'POST' });
       activeHold = null;
-      selectedSlot = null;
-      startHoldCountdown();
+      renderHoldCountdown();
+      setStep(2);
       showToast('Hold released.', 'info');
-      loadSlots();
+      await loadSlots();
     } catch (err) {
       showToast(err.message, 'error');
     }
   });
 
-  symptomsBox.addEventListener('submit', async (e) => {
+  symptomsForm.addEventListener('submit', async (e) => {
     e.preventDefault();
     if (!activeHold) return;
     const text = symTextarea.value.trim();
@@ -362,7 +972,6 @@ export async function renderPatientDashboard(container, publicConfig) {
       showToast('Please enter at least 5 characters describing your symptoms.', 'warning');
       return;
     }
-
     setButtonLoading(confirmBtn, true, 'Confirming...');
     try {
       await apiFetch(`/patients/appointments/${activeHold.id}/symptoms`, {
@@ -370,13 +979,15 @@ export async function renderPatientDashboard(container, publicConfig) {
         body: { symptoms: text },
       });
       await apiFetch(`/patients/appointments/${activeHold.id}/confirm`, { method: 'POST' });
-      showToast('Appointment confirmed! Pre-visit summary is generating.', 'success');
+      showToast('Appointment confirmed!', 'success');
       activeHold = null;
-      selectedSlot = null;
       symTextarea.value = '';
-      startHoldCountdown();
-      updateStepper(1);
-      await Promise.all([loadSlots(), loadAppointments()]);
+      renderHoldCountdown();
+      setStep(2);
+      await fetchPatientData();
+      updateSidebarFromData(callbacks);
+      renderRightCol();
+      await loadSlots();
     } catch (err) {
       showToast(err.message, 'error');
     } finally {
@@ -384,183 +995,222 @@ export async function renderPatientDashboard(container, publicConfig) {
     }
   });
 
-  async function loadAppointments() {
-    apptsList.textContent = 'Loading appointments...';
-    try {
-      const data = await apiFetch('/patients/my-appointments');
-      const items = data.appointments || [];
-      apptsList.replaceChildren();
-      if (!items.length) {
-        const empty = document.createElement('p');
-        empty.className = 'muted';
-        empty.textContent = 'No appointments yet. Choose a doctor above to book your first visit.';
-        apptsList.appendChild(empty);
-        return;
-      }
+  filterBtn.addEventListener('click', loadDoctors);
+  dateInput.addEventListener('change', () => {
+    pendingSlot = null;
+    loadSlots();
+  });
 
-      for (const a of items) {
-        const row = document.createElement('article');
-        row.className = 'list-card';
+  grid.append(bookCard, rightCol);
+  container.appendChild(grid);
 
-        const top = document.createElement('div');
-        top.className = 'list-card-top';
-        const info = document.createElement('div');
-        const title = document.createElement('strong');
-        title.textContent = `${a.doctor_name} · ${a.specialisation}`;
-        const time = document.createElement('div');
-        time.className = 'meta-line';
-        time.textContent = `${formatLocalDateTime(a.slot_start, a.timezone)} (${a.timezone})`;
-        info.append(title, time);
+  renderRightCol();
+  await loadDoctors();
+}
 
-        const statusBadge = document.createElement('span');
-        statusBadge.className = `badge status-${a.status}`;
-        statusBadge.textContent = a.status.replace(/_/g, ' ');
-        top.append(info, statusBadge);
-        row.appendChild(top);
+function renderAppointmentsView(container, user, publicConfig, callbacks) {
+  container.appendChild(buildGreetingHeader(user, publicConfig, 'All upcoming and past visits.'));
+  const card = document.createElement('section');
+  card.className = 'card stack-md';
 
-        if (a.symptom_form) {
-          const box = document.createElement('div');
-          box.className = 'detail-box';
-          const hdr = document.createElement('div');
-          hdr.className = 'detail-header';
-          const lbl = document.createElement('strong');
-          lbl.textContent = 'Pre-visit triage';
-          hdr.append(lbl, renderAiBadge(a.symptom_form.ai_source, a.symptom_form.ai_status));
-          const txt = document.createElement('p');
-          txt.textContent = a.symptom_form.ai_summary?.chief_complaint || a.symptom_form.symptoms;
-          box.append(hdr, txt);
-          row.appendChild(box);
-        }
+  const filterRow = document.createElement('div');
+  filterRow.className = 'pill-filter-row';
+  let activeFilter = 'all';
+  const list = document.createElement('div');
+  list.className = 'stack-sm';
 
-        if (a.visit_note) {
-          const box = document.createElement('div');
-          box.className = 'detail-box';
-          const hdr = document.createElement('div');
-          hdr.className = 'detail-header';
-          const lbl = document.createElement('strong');
-          lbl.textContent = 'Visit summary & prescription';
-          hdr.append(lbl, renderAiBadge(a.visit_note.ai_source, a.visit_note.ai_status));
-          const txt = document.createElement('p');
-          txt.textContent = a.visit_note.ai_patient_summary || a.visit_note.notes;
-          box.append(hdr, txt);
+  const renderList = () => {
+    list.replaceChildren();
+    const filtered = appointmentsCache.filter((a) => {
+      if (activeFilter === 'upcoming') return a.status === 'confirmed' || a.status === 'held';
+      if (activeFilter === 'completed') return a.status === 'completed';
+      if (activeFilter === 'cancelled') return a.status === 'cancelled';
+      return true;
+    });
 
-          if (Array.isArray(a.visit_note.prescription) && a.visit_note.prescription.length) {
-            const ul = document.createElement('ul');
-            ul.className = 'compact-list';
-            for (const rx of a.visit_note.prescription) {
-              const li = document.createElement('li');
-              li.textContent = `${rx.medicine} ${rx.dosage} — ${String(rx.frequency).replace(/_/g, ' ')} (${rx.duration})`;
-              ul.appendChild(li);
-            }
-            box.appendChild(ul);
-          }
-          row.appendChild(box);
-        }
-
-        const actions = document.createElement('div');
-        actions.className = 'btn-group';
-        if (a.status === 'confirmed') {
-          const icsBtn = document.createElement('button');
-          icsBtn.type = 'button';
-          icsBtn.className = 'btn btn-secondary btn-sm';
-          icsBtn.textContent = 'Download .ics';
-          icsBtn.addEventListener('click', () =>
-            downloadAuthenticatedFile(
-              `/patients/appointments/${a.id}/calendar.ics`,
-              `pulsecare-${a.id.slice(0, 8)}.ics`
-            ).catch((e) => showToast(e.message, 'error'))
-          );
-          actions.appendChild(icsBtn);
-        }
-        if (a.status === 'confirmed' || a.status === 'held') {
-          const cancelBtn = document.createElement('button');
-          cancelBtn.type = 'button';
-          cancelBtn.className = 'btn btn-danger btn-sm';
-          cancelBtn.textContent = 'Cancel';
-          cancelBtn.addEventListener('click', async () => {
-            const ok = await showConfirmDialog({
-              title: 'Cancel appointment?',
-              message:
-                'This releases your slot immediately and may notify the next person on the waitlist.',
-              confirmLabel: 'Cancel appointment',
-              danger: true,
-            });
-            if (!ok) return;
-            try {
-              await apiFetch(`/patients/appointments/${a.id}/cancel`, { method: 'POST' });
-              showToast('Appointment cancelled.', 'info');
-              loadAppointments();
-              loadSlots();
-            } catch (err) {
-              showToast(err.message, 'error');
-            }
-          });
-          actions.appendChild(cancelBtn);
-        }
-        if (a.status === 'completed') {
-          const printBtn = document.createElement('button');
-          printBtn.type = 'button';
-          printBtn.className = 'btn btn-secondary btn-sm';
-          printBtn.textContent = 'Print / Save PDF';
-          printBtn.addEventListener('click', () => window.print());
-          actions.appendChild(printBtn);
-        }
-        if (actions.childNodes.length) row.appendChild(actions);
-
-        apptsList.appendChild(row);
-      }
-    } catch (err) {
-      apptsList.textContent = '';
-      showToast(err.message, 'error');
+    if (!filtered.length) {
+      const p = document.createElement('p');
+      p.className = 'muted';
+      p.textContent = 'No appointments match this filter.';
+      list.appendChild(p);
+      return;
     }
-  }
 
-  async function loadWaitlist() {
-    wlList.textContent = 'Loading waitlist...';
-    try {
-      const data = await apiFetch('/patients/waitlist');
-      const entries = data.waitlist || [];
-      wlList.replaceChildren();
-      if (!entries.length) {
-        const empty = document.createElement('p');
-        empty.className = 'muted';
-        empty.textContent = 'You are not on any waitlists.';
-        wlList.appendChild(empty);
-        return;
-      }
-      for (const e of entries) {
-        const row = document.createElement('div');
-        row.className = 'list-card-top';
-        const info = document.createElement('div');
-        info.textContent = `${e.doctor_name} (${e.preferred_date}) — ${e.status}`;
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'btn btn-secondary btn-sm';
-        btn.textContent = 'Leave';
-        btn.addEventListener('click', async () => {
+    for (const a of filtered) {
+      const row = document.createElement('article');
+      row.className = 'list-card stack-xs';
+      const top = document.createElement('div');
+      top.className = 'list-card-top';
+      const info = document.createElement('div');
+      const name = document.createElement('strong');
+      name.textContent = `${a.doctor_name} · ${a.specialisation}`;
+      const time = document.createElement('div');
+      time.className = 'meta-line';
+      time.textContent = `${formatHeroTime(a.slot_start, a.timezone)} (${a.timezone})`;
+      info.append(name, time);
+
+      const badge = document.createElement('span');
+      badge.className = `badge status-${a.status}`;
+      badge.textContent = a.status.replace(/_/g, ' ');
+      top.append(info, badge);
+      row.appendChild(top);
+
+      const actions = document.createElement('div');
+      actions.className = 'btn-group';
+      if (a.status === 'confirmed') {
+        const icsBtn = document.createElement('button');
+        icsBtn.type = 'button';
+        icsBtn.className = 'btn btn-secondary btn-sm';
+        icsBtn.textContent = 'Add to calendar (.ics)';
+        icsBtn.addEventListener('click', () =>
+          downloadAuthenticatedFile(
+            `/patients/appointments/${a.id}/calendar.ics`,
+            `pulsecare-${a.id.slice(0, 8)}.ics`
+          ).catch((e) => showToast(e.message, 'error'))
+        );
+        const cancelBtn = document.createElement('button');
+        cancelBtn.type = 'button';
+        cancelBtn.className = 'btn btn-danger btn-sm';
+        cancelBtn.textContent = 'Cancel visit';
+        cancelBtn.addEventListener('click', async () => {
+          const ok = await showConfirmDialog({
+            title: 'Cancel appointment?',
+            message: 'This releases your slot immediately.',
+            confirmLabel: 'Cancel visit',
+            danger: true,
+          });
+          if (!ok) return;
           try {
-            await apiFetch(`/patients/waitlist/${e.id}`, { method: 'DELETE' });
-            showToast('Removed from waitlist.', 'info');
-            loadWaitlist();
+            await apiFetch(`/patients/appointments/${a.id}/cancel`, { method: 'POST' });
+            showToast('Appointment cancelled.', 'info');
+            await fetchPatientData();
+            updateSidebarFromData(callbacks);
+            renderList();
           } catch (err) {
             showToast(err.message, 'error');
           }
         });
-        row.append(info, btn);
-        wlList.appendChild(row);
+        actions.append(icsBtn, cancelBtn);
       }
-    } catch (err) {
-      wlList.textContent = '';
-      showToast(err.message, 'error');
+      if (a.status === 'completed') {
+        const printBtn = document.createElement('button');
+        printBtn.type = 'button';
+        printBtn.className = 'btn btn-secondary btn-sm';
+        printBtn.textContent = 'Print / Save PDF';
+        printBtn.addEventListener('click', () => window.print());
+        actions.appendChild(printBtn);
+      }
+      if (actions.childNodes.length) row.appendChild(actions);
+      list.appendChild(row);
     }
-  }
+  };
 
-  searchBtn.addEventListener('click', loadDoctors);
-  dateInput.addEventListener('change', loadSlots);
-  refreshBtn.addEventListener('click', () => {
-    loadAppointments();
-    loadWaitlist();
+  [
+    ['all', 'All'],
+    ['upcoming', 'Upcoming'],
+    ['completed', 'Completed'],
+    ['cancelled', 'Cancelled'],
+  ].forEach(([val, lbl]) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `pill-filter ${activeFilter === val ? 'active' : ''}`;
+    btn.textContent = lbl;
+    btn.addEventListener('click', () => {
+      activeFilter = val;
+      filterRow
+        .querySelectorAll('.pill-filter')
+        .forEach((b) => b.classList.toggle('active', b === btn));
+      renderList();
+    });
+    filterRow.appendChild(btn);
   });
 
-  await Promise.all([loadDoctors(), loadAppointments(), loadWaitlist()]);
+  renderList();
+  card.append(filterRow, list);
+  container.appendChild(card);
+}
+
+function renderPrescriptionsView(container, user, publicConfig, callbacks) {
+  container.appendChild(
+    buildGreetingHeader(user, publicConfig, 'Your prescribed medications and daily tracking.')
+  );
+  const rxList = extractPrescriptions(appointmentsCache);
+  const card = document.createElement('section');
+  card.className = 'card stack-sm';
+
+  if (!rxList.length) {
+    const p = document.createElement('p');
+    p.className = 'muted';
+    p.textContent = 'No prescriptions have been recorded yet.';
+    card.appendChild(p);
+    container.appendChild(card);
+    return;
+  }
+
+  for (const rx of rxList) {
+    const taken = isMedTakenToday(rx.medicine);
+    const row = document.createElement('article');
+    row.className = 'list-card list-card-top';
+    const info = document.createElement('div');
+    const title = document.createElement('strong');
+    title.textContent = `${rx.medicine} ${rx.dosage}`;
+    const meta = document.createElement('div');
+    meta.className = 'meta-line';
+    meta.textContent = `${String(rx.frequency).replace(/_/g, ' ')} · ${rx.duration} · Prescribed by ${rx.doctorName}`;
+    info.append(title, meta);
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = taken ? 'btn btn-secondary btn-sm' : 'btn btn-primary btn-sm';
+    btn.textContent = taken ? 'Taken today ✓' : 'Mark as taken';
+    btn.addEventListener('click', () => {
+      const next = !isMedTakenToday(rx.medicine);
+      setMedTakenToday(rx.medicine, next);
+      updateSidebarFromData(callbacks);
+      renderPrescriptionsView(container, user, publicConfig, callbacks);
+    });
+    row.append(info, btn);
+    card.appendChild(row);
+  }
+  container.appendChild(card);
+}
+
+function renderSummariesView(container, user, publicConfig) {
+  container.appendChild(
+    buildGreetingHeader(user, publicConfig, 'Completed consultation summaries and triage notes.')
+  );
+  const completed = appointmentsCache.filter((a) => a.status === 'completed');
+  const stack = document.createElement('div');
+  stack.className = 'stack-md';
+  if (!completed.length) {
+    const card = document.createElement('section');
+    card.className = 'card';
+    const p = document.createElement('p');
+    p.className = 'muted';
+    p.textContent = 'No completed visit summaries yet.';
+    card.appendChild(p);
+    stack.appendChild(card);
+  } else {
+    completed.forEach((a) => stack.appendChild(buildPastVisitCard(a)));
+  }
+  container.appendChild(stack);
+}
+
+function renderWaitlistOnlyView(container, user, publicConfig, callbacks) {
+  container.appendChild(
+    buildGreetingHeader(user, publicConfig, 'Track dates where you are waiting for an opening.')
+  );
+  container.appendChild(
+    buildWaitlistCard(waitlistCache, async (id) => {
+      try {
+        await apiFetch(`/patients/waitlist/${id}`, { method: 'DELETE' });
+        showToast('Removed from waitlist.', 'info');
+        await fetchPatientData();
+        updateSidebarFromData(callbacks);
+        renderWaitlistOnlyView(container, user, publicConfig, callbacks);
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    })
+  );
 }
