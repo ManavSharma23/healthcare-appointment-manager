@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Workspace — PulseCare</title>
+  <meta name="description" content="Sign in to the PulseCare clinical appointment and operations workspace.">
+  <meta name="theme-color" content="#0f766e">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <a href="#workspaceRoot" class="skip-link">Skip to main workspace</a>
+
+  <!-- Authentication Screen -->
+  <div id="authView" class="auth-wrap">
+    <div class="card auth-card stack-md">
+      <div class="list-card-top">
+        <a href="/" class="brand">
+          <img src="/favicon.svg" alt="PulseCare logo" width="28" height="28">
+          <span>PulseCare</span>
+        </a>
+        <button id="themeToggleBtn" type="button" class="btn btn-secondary btn-sm">Dark mode</button>
+      </div>
+
+      <p class="disclaimer-box">
+        <strong>Demo environment only:</strong> Do not enter real patient names, contact details, or medical records.
+      </p>
+
+      <div class="tab-bar" role="tablist" aria-label="Authentication mode">
+        <button id="tabLogin" type="button" role="tab" class="tab-btn active">Sign in</button>
+        <button id="tabRegister" type="button" role="tab" class="tab-btn">Create patient account</button>
+      </div>
+
+      <form id="loginForm" class="stack-sm">
+        <label class="stack-xs">
+          <span class="label">Email</span>
+          <input id="loginEmail" type="email" class="input" required autocomplete="email" placeholder="you@clinic.com">
+        </label>
+        <label class="stack-xs">
+          <span class="label">Password</span>
+          <input id="loginPassword" type="password" class="input" required autocomplete="current-password" placeholder="Enter your password">
+        </label>
+        <button type="submit" class="btn btn-primary">Sign in</button>
+      </form>
+
+      <form id="registerForm" class="stack-sm hidden">
+        <label class="stack-xs">
+          <span class="label">Full name</span>
+          <input id="regName" type="text" class="input" required minlength="2" maxlength="120" autocomplete="name" placeholder="Alex Rivera">
+        </label>
+        <label class="stack-xs">
+          <span class="label">Email</span>
+          <input id="regEmail" type="email" class="input" required autocomplete="email" placeholder="alex@example.com">
+        </label>
+        <label class="stack-xs">
+          <span class="label">Password (min 10 chars, letter + number)</span>
+          <input id="regPassword" type="password" class="input" required minlength="10" maxlength="72" autocomplete="new-password" placeholder="Create a strong password">
+        </label>
+        <button type="submit" class="btn btn-primary">Create account</button>
+      </form>
+
+      <div id="demoAccountsHint" class="stack-xs hidden"></div>
+    </div>
+  </div>
+
+  <!-- Authenticated Application Shell -->
+  <div id="appShell" class="app-shell hidden">
+    <aside id="sidebar" class="sidebar" aria-label="Workspace navigation">
+      <div class="sidebar-brand">
+        <a href="/" class="brand">
+          <img src="/favicon.svg" alt="PulseCare logo" width="26" height="26">
+          <span>PulseCare</span>
+        </a>
+      </div>
+      <nav id="navLinks" class="sidebar-nav" aria-label="Role sections"></nav>
+      <div class="sidebar-footer">
+        <div class="user-summary">
+          <strong id="currentUserName">User</strong>
+          <span id="currentUserMeta" class="meta-line"></span>
+        </div>
+        <button id="logoutBtn" type="button" class="btn btn-secondary btn-sm">Sign out</button>
+      </div>
+    </aside>
+
+    <div class="app-main">
+      <div id="demoBanner" class="demo-banner hidden" role="note">
+        Demo Environment — Portfolio showcase only; do not enter real personal health information.
+      </div>
+      <header class="topbar">
+        <button id="menuToggleBtn" type="button" class="btn btn-secondary btn-sm mobile-only" aria-label="Toggle navigation menu">Menu</button>
+        <span class="muted">PulseCare Clinical Platform</span>
+      </header>
+      <main id="workspaceRoot" class="workspace-content" tabindex="-1"></main>
+    </div>
+  </div>
+
+  <script type="module" src="/js/main.js"></script>
+</body>
+</html>

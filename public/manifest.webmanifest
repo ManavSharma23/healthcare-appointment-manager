@@ -1,0 +1,16 @@
+{
+  "name": "PulseCare Clinical Appointment Manager",
+  "short_name": "PulseCare",
+  "description": "Portfolio demo: full-stack healthcare appointment scheduling, AI-assisted triage, and clinic operations platform.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f8fafc",
+  "theme_color": "#0f766e",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}
