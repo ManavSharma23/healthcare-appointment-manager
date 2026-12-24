@@ -118,23 +118,29 @@ if (accessTable) {
 }
 
 const checkPops = Array.from(document.querySelectorAll('.sec-check-pop'));
+let checksAnimated = false;
+const triggerChecksPop = () => {
+  if (checksAnimated) return;
+  checksAnimated = true;
+  checkPops.forEach((el, idx) => {
+    window.setTimeout(() => el.classList.add('is-popped'), idx * 45);
+  });
+};
+
 if (prefersReducedMotion() || !('IntersectionObserver' in window)) {
-  checkPops.forEach((el) => el.classList.add('is-popped'));
+  triggerChecksPop();
 } else {
   const obs = new IntersectionObserver(
     (entries) => {
-      entries.forEach((entry) => {
-        if (entry.isIntersecting) {
-          checkPops.forEach((el, idx) => {
-            window.setTimeout(() => el.classList.add('is-popped'), idx * 55);
-          });
-          obs.disconnect();
-        }
-      });
+      if (entries.some((entry) => entry.isIntersecting)) {
+        triggerChecksPop();
+        obs.disconnect();
+      }
     },
-    { threshold: 0.25 }
+    { threshold: 0.05 }
   );
   if (accessTable) obs.observe(accessTable);
+  window.setTimeout(triggerChecksPop, 500);
 }
 
 // Session timeline step-by-step lighting
@@ -166,19 +172,27 @@ if (replaySessionBtn) {
 }
 
 const sessionCard = document.getElementById('secSessionCard');
-if (prefersReducedMotion() || !('IntersectionObserver' in window) || !sessionCard) {
+let timelineStarted = false;
+const startTimelineOnce = () => {
+  if (timelineStarted) return;
+  timelineStarted = true;
   playSessionTimeline();
+};
+
+if (prefersReducedMotion() || !('IntersectionObserver' in window) || !sessionCard) {
+  startTimelineOnce();
 } else {
   const sObs = new IntersectionObserver(
     (entries) => {
       if (entries.some((e) => e.isIntersecting)) {
-        playSessionTimeline();
+        startTimelineOnce();
         sObs.disconnect();
       }
     },
-    { threshold: 0.25 }
+    { threshold: 0.05 }
   );
   sObs.observe(sessionCard);
+  window.setTimeout(startTimelineOnce, 600);
 }
 
 // Control Room lock open on scroll + risky action shake & confirmation

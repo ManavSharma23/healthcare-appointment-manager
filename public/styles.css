@@ -6357,16 +6357,27 @@ section[id],
   background: rgba(16, 185, 129, 0.16);
   color: #059669;
   font-weight: 800;
-  transform: scale(0.5);
-  opacity: 0;
+  transform: scale(1);
+  opacity: 1;
   transition:
     transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
     opacity 200ms ease;
 }
 
 .sec-check-pop.is-popped {
-  transform: scale(1);
-  opacity: 1;
+  animation: checkPopBounce 300ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes checkPopBounce {
+  0% {
+    transform: scale(0.65);
+  }
+  65% {
+    transform: scale(1.14);
+  }
+  100% {
+    transform: scale(1);
+  }
 }
 
 .sec-timeline {
@@ -6740,16 +6751,27 @@ section[id],
   background: rgba(16, 185, 129, 0.16);
   color: #059669;
   font-weight: 800;
-  transform: scale(0.5);
-  opacity: 0;
+  transform: scale(1);
+  opacity: 1;
   transition:
     transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
     opacity 200ms ease;
 }
 
 .sec-check-pop.is-popped {
-  transform: scale(1);
-  opacity: 1;
+  animation: checkPopBounce 300ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes checkPopBounce {
+  0% {
+    transform: scale(0.65);
+  }
+  65% {
+    transform: scale(1.14);
+  }
+  100% {
+    transform: scale(1);
+  }
 }
 
 .sec-timeline {
