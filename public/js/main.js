@@ -1,7 +1,7 @@
 import { apiFetch, clearSession, getAuthState, restoreSession, setSession } from './api.js';
 import { initThemeToggle, setButtonLoading, showToast } from './dom.js';
 import { renderPatientDashboard, renderPatientSidebarExtras } from './views/patient.js';
-import { renderDoctorDashboard } from './views/doctor.js';
+import { renderDoctorDashboard, renderDoctorSidebarExtras } from './views/doctor.js';
 import { renderAdminDashboard } from './views/admin.js';
 import { renderAnalyticsDashboard } from './views/analytics.js';
 import { renderSuperAdminDashboard } from './views/superadmin.js';
@@ -9,6 +9,7 @@ import { renderSuperAdminDashboard } from './views/superadmin.js';
 let publicConfig = null;
 let currentTab = null;
 let latestPatientCounts = { upcomingCount: 0, prescriptions: [] };
+let latestDoctorMeta = null;
 
 const NAV_ICONS = {
   patient:
@@ -157,12 +158,14 @@ function syncPatientSidebarExtras() {
   if (!extras) return;
   if (user?.role === 'patient') {
     renderPatientSidebarExtras(extras, latestPatientCounts.prescriptions, syncPatientSidebarExtras);
+  } else if (user?.role === 'doctor') {
+    renderDoctorSidebarExtras(extras, latestDoctorMeta);
   } else {
     extras.replaceChildren();
   }
 }
 
-async function activateTab(tabId) {
+async function activateTab(tabId, options = {}) {
   currentTab = tabId;
   toggleMobileSidebar(false);
   document.querySelectorAll('#navLinks button').forEach((btn) => {
@@ -183,11 +186,23 @@ async function activateTab(tabId) {
       },
     });
   } else if (tabId === 'doctor') {
-    await renderDoctorDashboard(main);
+    await renderDoctorDashboard(
+      main,
+      publicConfig,
+      {
+        onDoctorMeta: (meta) => {
+          latestDoctorMeta = meta;
+          syncPatientSidebarExtras();
+        },
+      },
+      options
+    );
   } else if (tabId === 'admin') {
     await renderAdminDashboard(main);
   } else if (tabId === 'analytics') {
-    await renderAnalyticsDashboard(main);
+    await renderAnalyticsDashboard(main, publicConfig, {
+      onOpenAgenda: user?.role === 'doctor' ? (opts) => activateTab('doctor', opts) : null,
+    });
   } else if (tabId === 'superadmin') {
     await renderSuperAdminDashboard(main, publicConfig);
   }

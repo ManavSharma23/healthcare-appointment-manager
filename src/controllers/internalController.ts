@@ -7,6 +7,7 @@ import { retryFailedNotifications } from '../services/notificationService';
 import { runWorkerTick } from '../services/workerService';
 import { getSystemConfig } from '../services/configService';
 import { formatDoctorDisplayName } from '../utils/crypto';
+import { buildCsv } from '../utils/csv';
 import { DateTime } from 'luxon';
 
 export function healthCheck(_req: Request, res: Response) {
@@ -60,27 +61,28 @@ export async function publicConfig(_req: Request, res: Response) {
 
 /**
  * Aggregate, non-PII analytics snapshot for the Insights workspace (admin/doctor only).
- * All numbers are computed dynamically from PostgreSQL.
+ * Supports ?days=7|30 and ?format=csv. All numbers are computed dynamically from PostgreSQL.
  */
-export async function getAnalyticsSummary(_req: Request, res: Response) {
+export async function getAnalyticsSummary(req: Request, res: Response) {
   const tz = env.CLINIC_TIMEZONE;
-  const sevenDaysAgo = DateTime.now()
-    .setZone(tz)
-    .minus({ days: 6 })
-    .startOf('day')
-    .toUTC()
-    .toJSDate();
+  const days = Number(req.query.days) === 30 ? 30 : 7;
+  const nowInTz = DateTime.now().setZone(tz);
+  const rangeStartDt = nowInTz.minus({ days: days - 1 }).startOf('day');
+  const rangeStart = rangeStartDt.toUTC().toJSDate();
 
   const [appointments, symptomForms, doctors] = await Promise.all([
     prisma.appointment.findMany({
       where: { deleted_at: null },
       select: {
+        id: true,
         slot_start: true,
         slot_end: true,
         status: true,
         doctor_id: true,
+        patient: { select: { name: true } },
         doctor: { select: { name: true, doctor_profile: { select: { specialisation: true } } } },
       },
+      orderBy: { slot_start: 'asc' },
     }),
     prisma.symptomForm.findMany({
       select: { ai_summary: true, ai_source: true },
@@ -95,10 +97,37 @@ export async function getAnalyticsSummary(_req: Request, res: Response) {
     }),
   ]);
 
+  if (req.query.format === 'csv') {
+    const csv = buildCsv(
+      ['ID', 'Date', 'Time', 'Timezone', 'Status', 'Doctor', 'Specialisation', 'DurationMin'],
+      appointments.map((a) => {
+        const dt = DateTime.fromJSDate(a.slot_start).setZone(tz);
+        const dur = Math.round((a.slot_end.getTime() - a.slot_start.getTime()) / 60_000);
+        return [
+          a.id,
+          dt.toFormat('yyyy-LL-dd'),
+          dt.toFormat('HH:mm'),
+          tz,
+          a.status,
+          formatDoctorDisplayName(a.doctor.name),
+          a.doctor.doctor_profile?.specialisation || 'General Medicine',
+          dur,
+        ];
+      })
+    );
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="pulsecare-insights-${days}d-${nowInTz.toFormat('yyyy-LL-dd')}.csv"`
+    );
+    return res.status(200).send(csv);
+  }
+
   const total = appointments.length;
   const completed = appointments.filter((a) => a.status === 'completed').length;
   const cancelled = appointments.filter((a) => a.status === 'cancelled').length;
   const confirmed = appointments.filter((a) => a.status === 'confirmed').length;
+  const held = appointments.filter((a) => a.status === 'held').length;
   const noShow = appointments.filter((a) => a.status === 'no_show').length;
 
   const avgDurationMin =
@@ -111,28 +140,39 @@ export async function getAnalyticsSummary(_req: Request, res: Response) {
           ) / total
         );
 
-  const dailyVolume: Array<{ label: string; date: string; count: number }> = [];
-  for (let i = 6; i >= 0; i--) {
-    const day = DateTime.now().setZone(tz).minus({ days: i });
+  const dailyVolume: Array<{ label: string; subLabel: string; date: string; count: number }> = [];
+  for (let i = days - 1; i >= 0; i--) {
+    const day = nowInTz.minus({ days: i });
     const start = day.startOf('day').toUTC().toJSDate();
     const end = day.endOf('day').toUTC().toJSDate();
     dailyVolume.push({
-      label: day.toFormat('ccc'),
+      label: days === 7 ? day.toFormat('ccc d') : day.toFormat('d MMM'),
+      subLabel: day.toFormat('ccc'),
       date: day.toFormat('yyyy-LL-dd'),
       count: appointments.filter(
-        (a) => a.slot_start >= start && a.slot_start <= end && a.slot_start >= sevenDaysAgo
+        (a) => a.slot_start >= start && a.slot_start <= end && a.slot_start >= rangeStart
       ).length,
     });
   }
 
+  const rangeLabel = `${rangeStartDt.toFormat('d MMM')}–${nowInTz.toFormat('d MMM')}`;
+
   const specCounts = new Map<string, number>();
+  const timeCounts = new Map<string, number>();
   for (const a of appointments) {
     const spec = a.doctor.doctor_profile?.specialisation || 'General Medicine';
     specCounts.set(spec, (specCounts.get(spec) || 0) + 1);
+    const localTime = DateTime.fromJSDate(a.slot_start).setZone(tz).toFormat('HH:mm');
+    timeCounts.set(localTime, (timeCounts.get(localTime) || 0) + 1);
   }
   const specializationDemand = Array.from(specCounts.entries())
     .map(([specialisation, count]) => ({ specialisation, count }))
     .sort((a, b) => b.count - a.count);
+
+  const busiestTimes = Array.from(timeCounts.entries())
+    .map(([time, count]) => ({ time, count }))
+    .sort((a, b) => b.count - a.count || a.time.localeCompare(b.time))
+    .slice(0, 5);
 
   const urgency = { High: 0, Medium: 0, Low: 0 };
   const sourceCounts = { llm: 0, rules: 0, none: 0 };
@@ -144,22 +184,42 @@ export async function getAnalyticsSummary(_req: Request, res: Response) {
     sourceCounts[f.ai_source] = (sourceCounts[f.ai_source] || 0) + 1;
   }
 
+  const attention = appointments
+    .filter((a) => a.status === 'held')
+    .slice(0, 5)
+    .map((a) => {
+      const dt = DateTime.fromJSDate(a.slot_start).setZone(tz);
+      return {
+        id: a.id,
+        patientName: a.patient.name,
+        doctorName: formatDoctorDisplayName(a.doctor.name),
+        date: dt.toFormat('yyyy-LL-dd'),
+        displayTime: `${dt.toFormat('d MMM')} at ${dt.toFormat('HH:mm')}`,
+      };
+    });
+
   return res.json({
     timezone: tz,
+    days,
+    rangeLabel,
     totals: {
       total,
       confirmed,
       completed,
+      held,
       cancelled,
       noShow,
-      cancellationRate: total === 0 ? 0 : Number(((cancelled / total) * 100).toFixed(1)),
-      completionRate: total === 0 ? 0 : Number(((completed / total) * 100).toFixed(1)),
+      cancellationRate: total === 0 ? 0 : Number(((cancelled / total) * 100).toFixed(0)),
+      completionRate: total === 0 ? 0 : Number(((completed / total) * 100).toFixed(0)),
       avgSlotMinutes: avgDurationMin,
     },
+    statusBreakdown: { completed, confirmed, held, cancelled, noShow },
     dailyVolume,
     specializationDemand,
+    busiestTimes,
     triageUrgency: urgency,
     aiSources: sourceCounts,
+    attention,
     doctors: doctors.map((d) => ({
       id: d.id,
       name: formatDoctorDisplayName(d.name),
