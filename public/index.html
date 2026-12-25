@@ -1,764 +1,572 @@
 <!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>PulseCare — Concurrency-Safe Clinical Scheduling &amp; Operations</title>
-    <meta
-      name="description"
-      content="Full-stack portfolio demo: concurrency-safe clinical appointment booking, PostgreSQL transactional outbox, timezone-aware scheduling, AI-assisted intake summaries, and role-based operations console."
-    />
-    <meta name="theme-color" content="#072925" />
-    <meta property="og:type" content="website" />
-    <meta
-      property="og:title"
-      content="PulseCare — Clinical Appointment &amp; Operations Platform"
-    />
-    <meta
-      property="og:description"
-      content="Express 5 + TypeScript + PostgreSQL + Prisma portfolio demo with double-booking prevention, outbox workers, and role-based workspaces."
-    />
-    <meta property="og:image" content="/og-image.png" />
-    <meta property="og:image:width" content="1200" />
-    <meta property="og:image:height" content="630" />
-    <meta name="twitter:card" content="summary_large_image" />
-    <meta
-      name="twitter:title"
-      content="PulseCare — Clinical Appointment &amp; Operations Platform"
-    />
-    <meta
-      name="twitter:description"
-      content="Concurrency-safe healthcare booking, timezone-aware slots, and operations console."
-    />
-    <meta name="twitter:image" content="/og-image.png" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <link rel="manifest" href="/manifest.webmanifest" />
-    <link rel="stylesheet" href="/styles.css" />
-  </head>
 
-  <body class="landing-body">
-    <a href="#mainContent" class="skip-link">Skip to main content</a>
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PulseCare — Concurrency-Safe Clinical Scheduling &amp; Operations</title>
+  <meta name="description"
+    content="Full-stack portfolio demo: concurrency-safe clinical appointment booking, PostgreSQL transactional outbox, timezone-aware scheduling, AI-assisted intake summaries, and role-based operations console." />
+  <meta name="theme-color" content="#072925" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="PulseCare — Clinical Appointment &amp; Operations Platform" />
+  <meta property="og:description"
+    content="Express 5 + TypeScript + PostgreSQL + Prisma portfolio demo with double-booking prevention, outbox workers, and role-based workspaces." />
+  <meta property="og:image" content="/og-image.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="PulseCare — Clinical Appointment &amp; Operations Platform" />
+  <meta name="twitter:description"
+    content="Concurrency-safe healthcare booking, timezone-aware slots, and operations console." />
+  <meta name="twitter:image" content="/og-image.png" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
 
-    <header id="siteNavbar" class="site-header landing-header">
-      <div class="navbar-pill-shell">
-        <div class="header-inner">
-          <a href="/" class="brand-heartbeat" data-nav-link>
-            <span class="brand-logo-box" aria-hidden="true">
-              <svg width="20" height="20" viewBox="0 0 24 24">
-                <polyline
-                  class="heartbeat-path draw-active"
-                  points="2 12 6 12 9 5 13 19 16 12 22 12"
-                />
-              </svg>
-            </span>
-            <span>PulseCare</span>
-          </a>
+<body class="landing-body">
+  <a href="#mainContent" class="skip-link">Skip to main content</a>
 
-          <nav aria-label="Primary navigation" class="header-nav desktop-nav">
-            <div class="desktop-nav-links">
-              <span id="navHoverPill" class="nav-hover-pill" aria-hidden="true"></span>
-              <a href="/features" data-nav-link>Features</a>
-              <a href="/lab" data-nav-link>Live Lab</a>
-              <a href="/architecture" data-nav-link>Architecture</a>
-              <a href="/security" data-nav-link>Security</a>
-              <a href="/design" data-nav-link>Design</a>
-              <a href="/docs">API Docs</a>
-            </div>
-            <button
-              id="themeToggleBtn"
-              type="button"
-              class="theme-switch-btn"
-              aria-label="Toggle dark mode"
-              aria-pressed="false"
-            >
-              <span class="theme-switch-knob" aria-hidden="true"></span>
-              <span class="theme-switch-icon" aria-hidden="true">☀</span>
-              <span class="theme-switch-icon" aria-hidden="true">☾</span>
-            </button>
-            <a
-              href="/app?role=patient"
-              data-launch-role="patient"
-              class="btn btn-emerald btn-sm btn-open-app-sweep"
-            >
-              <span>Open app</span>
-              <span class="open-arrow" aria-hidden="true">→</span>
-            </a>
-          </nav>
+  <header id="siteNavbar" class="site-header landing-header">
+    <div class="navbar-pill-shell">
+      <div class="header-inner">
+        <a href="/" class="brand-heartbeat" data-nav-link>
+          <span class="brand-logo-box" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24">
+              <polyline class="heartbeat-path draw-active" points="2 12 6 12 9 5 13 19 16 12 22 12" />
+            </svg>
+          </span>
+          <span>PulseCare</span>
+        </a>
 
-          <button
-            id="mobileMenuBtn"
-            type="button"
-            class="mobile-menu-btn"
-            aria-label="Toggle navigation menu"
-            aria-expanded="false"
-            aria-controls="mobileNavDrawer"
-          >
-            <span></span><span></span><span></span>
+        <nav aria-label="Primary navigation" class="header-nav desktop-nav">
+          <div class="desktop-nav-links">
+            <span id="navHoverPill" class="nav-hover-pill" aria-hidden="true"></span>
+            <a href="/features" data-nav-link>Features</a>
+            <a href="/lab" data-nav-link>Live Lab</a>
+            <a href="/architecture" data-nav-link>Architecture</a>
+            <a href="/security" data-nav-link>Security</a>
+            <a href="/design" data-nav-link>Design</a>
+            <a href="/docs">API Docs</a>
+          </div>
+          <button id="themeToggleBtn" type="button" class="theme-switch-btn" aria-label="Toggle dark mode"
+            aria-pressed="false">
+            <span class="theme-switch-knob" aria-hidden="true"></span>
+            <span class="theme-switch-icon" aria-hidden="true">☀</span>
+            <span class="theme-switch-icon" aria-hidden="true">☾</span>
           </button>
-        </div>
-        <div id="navScrollProgress" class="nav-scroll-progress" aria-hidden="true"></div>
+          <a href="/app?role=patient" data-launch-role="patient" class="btn btn-emerald btn-sm btn-open-app-sweep">
+            <span>Open app</span>
+            <span class="open-arrow" aria-hidden="true">→</span>
+          </a>
+        </nav>
+
+        <button id="mobileMenuBtn" type="button" class="mobile-menu-btn" aria-label="Toggle navigation menu"
+          aria-expanded="false" aria-controls="mobileNavDrawer">
+          <span></span><span></span><span></span>
+        </button>
       </div>
+      <div id="navScrollProgress" class="nav-scroll-progress" aria-hidden="true"></div>
+    </div>
 
-      <nav id="mobileNavDrawer" class="mobile-nav-drawer hidden" aria-label="Mobile navigation">
-        <a href="/features" data-nav-link>Features</a>
-        <a href="/lab" data-nav-link>Live Lab</a>
-        <a href="/architecture" data-nav-link>Architecture</a>
-        <a href="/security" data-nav-link>Security</a>
-        <a href="/design" data-nav-link>Design</a>
-        <a href="/docs">API Docs</a>
-        <div class="mobile-nav-actions">
-          <button id="mobileThemeToggleBtn" type="button" class="btn btn-ghost-light btn-sm">
-            Dark mode
-          </button>
-          <a href="/app?role=patient" data-launch-role="patient" class="btn btn-emerald btn-sm"
-            >Open app →</a
-          >
-        </div>
-      </nav>
-    </header>
+    <nav id="mobileNavDrawer" class="mobile-nav-drawer hidden" aria-label="Mobile navigation">
+      <a href="/features" data-nav-link>Features</a>
+      <a href="/lab" data-nav-link>Live Lab</a>
+      <a href="/architecture" data-nav-link>Architecture</a>
+      <a href="/security" data-nav-link>Security</a>
+      <a href="/design" data-nav-link>Design</a>
+      <a href="/docs">API Docs</a>
+      <div class="mobile-nav-actions">
+        <button id="mobileThemeToggleBtn" type="button" class="btn btn-ghost-light btn-sm">
+          Dark mode
+        </button>
+        <a href="/app?role=patient" data-launch-role="patient" class="btn btn-emerald btn-sm">Open app →</a>
+      </div>
+    </nav>
+  </header>
 
-    <main id="mainContent" class="page-transition-enter">
-      <!-- Hero Section -->
-      <section class="landing-hero">
-        <div class="container landing-hero-grid">
-          <div id="heroTextCol" class="landing-hero-copy">
-            <div class="hero-pill-bar" id="statusBadge">Checking live API status...</div>
+  <main id="mainContent" class="page-transition-enter">
+    <!-- Hero Section -->
+    <section class="landing-hero">
+      <div class="container landing-hero-grid">
+        <div id="heroTextCol" class="landing-hero-copy">
+          <div class="hero-pill-bar" id="statusBadge">Checking live API status...</div>
 
-            <h1 class="landing-h1">
-              <span class="hero-line-rise">Concurrency-safe</span>
-              <span class="hero-line-rise hero-line-rise-2"
-                >clinical <span class="text-emerald-accent">scheduling.</span></span
-              >
-            </h1>
+          <h1 class="landing-h1">
+            <span class="hero-line-rise">Concurrency-safe</span>
+            <span class="hero-line-rise hero-line-rise-2">clinical <span
+                class="text-emerald-accent">scheduling.</span></span>
+          </h1>
 
-            <p class="landing-lead">
-              A full-stack Express 5, TypeScript and PostgreSQL platform with atomic slot holds,
-              timezone-aware schedules, transactional outbox delivery and role-based access control.
-            </p>
+          <p class="landing-lead">
+            A full-stack Express 5, TypeScript and PostgreSQL platform with atomic slot holds,
+            timezone-aware schedules, transactional outbox delivery and role-based access control.
+          </p>
 
-            <div class="hero-cta-row">
-              <a
-                href="/app?role=patient"
-                data-launch-role="patient"
-                class="btn btn-emerald btn-venom hero-launch-btn btn-open-app-sweep"
-              >
-                <span class="btn-label"
-                  >Launch Patient Demo <span class="open-arrow" aria-hidden="true">→</span></span
-                >
-                <span class="btn-spinner" aria-hidden="true"></span>
-              </a>
-              <a
-                href="/app?role=doctor"
-                data-launch-role="doctor"
-                class="btn btn-role-doctor hero-launch-btn"
-              >
-                <span class="btn-label">Doctor</span>
-                <span class="btn-spinner" aria-hidden="true"></span>
-              </a>
-              <a
-                href="/app?role=admin"
-                data-launch-role="admin"
-                class="btn btn-role-admin hero-launch-btn"
-              >
-                <span class="btn-label">Admin</span>
-                <span class="btn-spinner" aria-hidden="true"></span>
-              </a>
-              <a href="/lab" data-nav-link class="btn btn-ghost-light"> Try Live Lab </a>
-            </div>
-
-            <!-- Interactive Mini Slot Hold Widget -->
-            <div class="hero-mini-hold-strip" id="heroMiniHoldStrip">
-              <span class="mini-hold-label">Try slot hold:</span>
-              <button type="button" class="hero-slot-chip" data-slot-time="10:00">10:00</button>
-              <button
-                type="button"
-                class="hero-slot-chip selected"
-                data-slot-time="11:30"
-                aria-pressed="true"
-              >
-                11:30
-              </button>
-              <button type="button" class="hero-slot-chip" data-slot-time="14:30">14:30</button>
-              <span id="heroHoldBanner" class="hero-hold-pill" role="status" aria-live="polite">
-                <svg class="hero-check-svg" viewBox="0 0 24 24" aria-hidden="true">
-                  <polyline
-                    id="heroCheckPath"
-                    class="hero-check-path draw-check"
-                    points="4 12 9.5 17.5 20 6.5"
-                  />
-                </svg>
-                <span id="heroHoldText">Held 01:05</span>
-              </span>
-            </div>
-
-            <div
-              class="hero-fan-row"
-              style="display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap"
-            >
-              <div class="avatar-fan-group" title="4 seeded clinicians ready in demo">
-                <span class="avatar-fan-item" style="background: #0f766e">AM</span>
-                <span class="avatar-fan-item" style="background: #c2410c">ER</span>
-                <span class="avatar-fan-item" style="background: #4338ca">ML</span>
-                <span class="avatar-fan-item" style="background: #2563eb">SJ</span>
-              </div>
-              <span style="color: rgba(226, 232, 240, 0.82); font-size: 0.8rem">
-                4 specialists online · General, Derm, Neuro, Cardio
-              </span>
-            </div>
-
-            <div
-              class="hero-fan-row"
-              style="display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap"
-            >
-              <div class="avatar-fan-group" title="4 seeded clinicians ready in demo">
-                <span class="avatar-fan-item" style="background: #0f766e">AM</span>
-                <span class="avatar-fan-item" style="background: #c2410c">ER</span>
-                <span class="avatar-fan-item" style="background: #4338ca">ML</span>
-                <span class="avatar-fan-item" style="background: #2563eb">SJ</span>
-              </div>
-              <span style="color: rgba(226, 232, 240, 0.82); font-size: 0.8rem">
-                4 specialists online · General, Derm, Neuro, Cardio
-              </span>
-            </div>
-
-            <p class="landing-disclaimer">
-              Portfolio demo only: not HIPAA-compliant and not intended for real medical advice or
-              real personal health data.
-            </p>
+          <div class="hero-cta-row">
+            <a href="/app?role=patient" data-launch-role="patient"
+              class="btn btn-emerald btn-venom hero-launch-btn btn-open-app-sweep">
+              <span class="btn-label">Launch Patient Demo <span class="open-arrow" aria-hidden="true">→</span></span>
+              <span class="btn-spinner" aria-hidden="true"></span>
+            </a>
+            <a href="/app?role=doctor" data-launch-role="doctor" class="btn btn-role-doctor hero-launch-btn">
+              <span class="btn-label">Doctor</span>
+              <span class="btn-spinner" aria-hidden="true"></span>
+            </a>
+            <a href="/app?role=admin" data-launch-role="admin" class="btn btn-role-admin hero-launch-btn">
+              <span class="btn-label">Admin</span>
+              <span class="btn-spinner" aria-hidden="true"></span>
+            </a>
+            <a href="/lab" data-nav-link class="btn btn-ghost-light"> Try Live Lab </a>
           </div>
 
-          <!-- Right: Real Interactive App Screenshot Browser Frame (Patient / Doctor / Admin) -->
-          <div class="landing-hero-preview-col hero-booking-card-wrap">
-            <div
-              id="heroPreviewWindow"
-              class="browser-frame hero-tilt-frame is-floating"
-              data-active-role="patient"
-            >
-              <div class="browser-frame-bar">
-                <div class="browser-dots" aria-hidden="true">
-                  <span class="dot-red"></span>
-                  <span class="dot-amber"></span>
-                  <span class="dot-green"></span>
-                </div>
-                <div class="hero-preview-tabs" role="tablist" aria-label="Preview workspace">
-                  <button
-                    type="button"
-                    class="hero-preview-tab active"
-                    data-preview-role="patient"
-                    role="tab"
-                    aria-selected="true"
-                  >
-                    Patient
-                  </button>
-                  <button
-                    type="button"
-                    class="hero-preview-tab"
-                    data-preview-role="doctor"
-                    role="tab"
-                    aria-selected="false"
-                  >
-                    Doctor
-                  </button>
-                  <button
-                    type="button"
-                    class="hero-preview-tab"
-                    data-preview-role="admin"
-                    role="tab"
-                    aria-selected="false"
-                  >
-                    Admin
-                  </button>
-                </div>
-                <button
-                  id="heroFloatToggleBtn"
-                  type="button"
-                  class="hero-float-toggle-dark"
-                  aria-pressed="false"
-                  title="Pause or resume card float"
-                >
-                  Pause
-                </button>
-              </div>
-              <div class="browser-frame-viewport">
-                <img
-                  id="heroPreviewImg"
-                  src="/assets/screenshots/patient.png"
-                  alt="Live screenshot of PulseCare Patient workspace"
-                  loading="eager"
-                />
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <!-- Tech Stack & Verified Badges -->
-      <section class="landing-strip">
-        <div class="container stack-sm">
-          <div class="tech-pills-row" aria-label="Technology stack">
-            <span class="tech-pill">Express 5</span>
-            <span class="tech-pill">TypeScript</span>
-            <span class="tech-pill">PostgreSQL</span>
-            <span class="tech-pill">Transactional outbox</span>
-            <span class="tech-pill">Role-based access</span>
-          </div>
-          <div class="status-badges-row" aria-label="Verified test and build status">
-            <span class="verify-badge verify-badge-green">
-              <span class="verify-dot"></span>
-              Vitest: 30 / 30 passing (3 suites)
-            </span>
-            <span class="verify-badge verify-badge-green">
-              <span class="verify-dot"></span>
-              TypeScript: Strict build clean
-            </span>
-            <span class="verify-badge verify-badge-blue">
-              <span class="verify-dot"></span>
-              Prettier: CI formatted
-            </span>
-            <span class="verify-badge verify-badge-teal">
-              <span class="verify-dot"></span>
-              DOM Safety: 0 innerHTML calls
-            </span>
-          </div>
-        </div>
-      </section>
-
-      <!-- Role-based workspaces with Real Thumbnails -->
-      <section id="features" class="landing-section">
-        <div class="container stack-md">
-          <div class="list-card-top" style="flex-wrap: wrap; gap: 0.75rem">
-            <div class="section-head">
-              <h2>Role-based workspaces</h2>
-              <p class="muted">
-                One platform, a focused screen for each role. Click any card to zoom right in.
-              </p>
-            </div>
-            <a href="/features" data-nav-link class="btn btn-secondary btn-sm"
-              >Explore all features →</a
-            >
-          </div>
-
-          <div class="workspace-cards-grid">
-            <article class="workspace-card workspace-card-patient">
-              <span class="workspace-accent-bar"></span>
-              <div class="workspace-thumb-wrap liquid-hover-target">
-                <img
-                  src="/assets/screenshots/patient.png"
-                  alt="Patient Scheduling workspace preview"
-                  loading="lazy"
-                />
-              </div>
-              <h3>Patient Scheduling</h3>
-              <p class="muted">
-                Find a doctor, hold a slot with a live countdown, and share pre-visit symptoms.
-              </p>
-              <div class="mini-tags">
-                <span>Atomic holds</span>
-                <span>.ics invites</span>
-                <span>FIFO waitlist</span>
-              </div>
-              <a
-                href="/app?role=patient"
-                data-launch-role="patient"
-                class="workspace-link link-emerald"
-              >
-                Open patient demo →
-              </a>
-            </article>
-
-            <article class="workspace-card workspace-card-doctor">
-              <span class="workspace-accent-bar"></span>
-              <div class="workspace-thumb-wrap liquid-hover-target">
-                <img
-                  src="/assets/screenshots/doctor.png"
-                  alt="Doctor Agenda workspace preview"
-                  loading="lazy"
-                />
-              </div>
-              <h3>Doctor Agenda</h3>
-              <p class="muted">
-                Day &amp; week calendar with intake triage labelled AI or rules-based, plus Rx
-                builder.
-              </p>
-              <div class="mini-tags">
-                <span>Clinical notes</span>
-                <span>Prescriptions</span>
-                <span>No-show tracking</span>
-              </div>
-              <a href="/app?role=doctor" data-launch-role="doctor" class="workspace-link link-blue">
-                Open agenda →
-              </a>
-            </article>
-
-            <article class="workspace-card workspace-card-admin">
-              <span class="workspace-accent-bar"></span>
-              <div class="workspace-thumb-wrap liquid-hover-target">
-                <img
-                  src="/assets/screenshots/admin.png"
-                  alt="Admin Operations workspace preview"
-                  loading="lazy"
-                />
-              </div>
-              <h3>Admin Operations</h3>
-              <p class="muted">
-                Provision doctors, preview leave conflicts, and monitor the notification outbox.
-              </p>
-              <div class="mini-tags">
-                <span>Shifts &amp; breaks</span>
-                <span>Conflict cancel</span>
-                <span>Retry queue</span>
-              </div>
-              <a href="/app?role=admin" data-launch-role="admin" class="workspace-link link-amber">
-                Open console →
-              </a>
-            </article>
-
-            <article class="workspace-card workspace-card-superadmin">
-              <span class="workspace-accent-bar"></span>
-              <div class="workspace-thumb-mini-panel">
-                <div class="mini-panel-row"><span>🔒 Elevated JWT</span><code>15m TTL</code></div>
-                <div class="mini-panel-row"><span>⚡ Kill-switches</span><code>Active</code></div>
-                <div class="mini-panel-row"><span>📋 Audit CSV</span><code>Sanitized</code></div>
-              </div>
-              <h3>Super Admin &amp; Audit</h3>
-              <p class="muted">
-                Elevated 15-minute session for live overrides, session revocation, and config
-                rollback.
-              </p>
-              <div class="mini-tags">
-                <span>Signed JWT</span>
-                <span>DB config</span>
-                <span>Safe CSV export</span>
-              </div>
-              <a
-                href="/app?role=admin&tab=superadmin"
-                data-launch-role="admin"
-                class="workspace-link link-violet"
-              >
-                View audit tools →
-              </a>
-            </article>
-          </div>
-        </div>
-      </section>
-
-      <!-- Interactive "How a booking stays safe" Pipeline -->
-      <section class="landing-section landing-section-alt">
-        <div class="container stack-md">
-          <div class="list-card-top" style="flex-wrap: wrap; gap: 0.75rem">
-            <div>
-              <h2 style="margin: 0">How a booking stays safe</h2>
-              <p class="muted" style="margin: 0.25rem 0 0">
-                Click any step or press Play to trace the database guarantee.
-              </p>
-            </div>
-            <div class="btn-group">
-              <button id="homeFlowPlayBtn" type="button" class="btn btn-emerald btn-sm">
-                ▶ Play flow
-              </button>
-              <a href="/architecture" data-nav-link class="btn btn-secondary btn-sm"
-                >Full architecture →</a
-              >
-            </div>
-          </div>
-
-          <div class="safe-steps-grid" id="homeSafeSteps">
-            <button type="button" class="safe-step-card safe-step-btn active" data-flow-step="0">
-              <div class="safe-step-line"></div>
-              <div class="safe-step-head">
-                <span class="safe-step-num">1</span>
-                <h3>Hold</h3>
-              </div>
-              <p class="muted">The slot is locked atomically via <code>uniq_doc_slot</code>.</p>
+          <!-- Interactive Mini Slot Hold Widget -->
+          <div class="hero-mini-hold-strip" id="heroMiniHoldStrip">
+            <span class="mini-hold-label">Try slot hold:</span>
+            <button type="button" class="hero-slot-chip" data-slot-time="10:00">10:00</button>
+            <button type="button" class="hero-slot-chip selected" data-slot-time="11:30" aria-pressed="true">
+              11:30
             </button>
-            <button type="button" class="safe-step-card safe-step-btn" data-flow-step="1">
-              <div class="safe-step-line"></div>
-              <div class="safe-step-head">
-                <span class="safe-step-num">2</span>
-                <h3>Confirm</h3>
-              </div>
-              <p class="muted">Symptoms are attached and status moves to <code>confirmed</code>.</p>
-            </button>
-            <button type="button" class="safe-step-card safe-step-btn" data-flow-step="2">
-              <div class="safe-step-line"></div>
-              <div class="safe-step-head">
-                <span class="safe-step-num">3</span>
-                <h3>Outbox</h3>
-              </div>
-              <p class="muted">Email &amp; triage events enqueue in the same transaction.</p>
-            </button>
-            <button type="button" class="safe-step-card safe-step-btn" data-flow-step="3">
-              <div class="safe-step-line"></div>
-              <div class="safe-step-head">
-                <span class="safe-step-num">4</span>
-                <h3>Notify</h3>
-              </div>
-              <p class="muted">Worker drains queue with <code>SKIP LOCKED</code> and retries.</p>
-            </button>
-          </div>
-
-          <pre
-            id="homeFlowInspector"
-            class="arch-code"
-          ><code>POST /patients/appointments → INSERT INTO appointments (status='held') ON CONFLICT → 409 SLOT_UNAVAILABLE</code></pre>
-        </div>
-      </section>
-
-      <!-- Interactive System Diagram & Live Intake Triage Sandbox -->
-      <section class="landing-section">
-        <div class="container stack-lg">
-          <div class="home-interactive-split">
-            <!-- Left: Clickable End-to-End Request Diagram -->
-            <article class="card stack-sm">
-              <div class="list-card-top" style="flex-wrap: wrap; gap: 0.5rem">
-                <div>
-                  <span class="lab-eyebrow">Live Architecture Map</span>
-                  <h2 style="margin: 0.15rem 0 0">Request lifecycle diagram</h2>
-                </div>
-                <button id="homeTraceBtn" type="button" class="btn btn-emerald btn-sm">
-                  ▶ Trace request
-                </button>
-              </div>
-
-              <div
-                class="home-diag-grid"
-                id="homeDiagGrid"
-                role="tablist"
-                aria-label="Request lifecycle nodes"
-              >
-                <button
-                  type="button"
-                  class="home-diag-node active"
-                  data-diag-key="client"
-                  role="tab"
-                  aria-selected="true"
-                >
-                  <span class="diag-step">01</span>
-                  <strong>Browser UI</strong>
-                  <span>0 innerHTML</span>
-                </button>
-                <span class="diag-arrow" aria-hidden="true">→</span>
-                <button
-                  type="button"
-                  class="home-diag-node"
-                  data-diag-key="api"
-                  role="tab"
-                  aria-selected="false"
-                >
-                  <span class="diag-step">02</span>
-                  <strong>Express 5</strong>
-                  <span>Helmet + Zod</span>
-                </button>
-                <span class="diag-arrow" aria-hidden="true">→</span>
-                <button
-                  type="button"
-                  class="home-diag-node"
-                  data-diag-key="db"
-                  role="tab"
-                  aria-selected="false"
-                >
-                  <span class="diag-step">03</span>
-                  <strong>PostgreSQL</strong>
-                  <span>uniq_doc_slot</span>
-                </button>
-                <span class="diag-arrow" aria-hidden="true">→</span>
-                <button
-                  type="button"
-                  class="home-diag-node"
-                  data-diag-key="worker"
-                  role="tab"
-                  aria-selected="false"
-                >
-                  <span class="diag-step">04</span>
-                  <strong>Outbox</strong>
-                  <span>SKIP LOCKED</span>
-                </button>
-              </div>
-
-              <div id="homeDiagDetail" class="home-diag-detail" role="tabpanel">
-                <div class="list-card-top">
-                  <strong id="homeDiagTitle">Browser UI — Safe DOM Rendering</strong>
-                  <code id="homeDiagFile">public/js/views/patient.js</code>
-                </div>
-                <p id="homeDiagBody" class="muted" style="margin: 0.35rem 0 0; font-size: 0.86rem">
-                  Access tokens stay strictly in memory. All UI elements are built with
-                  document.createElement and textContent — zero innerHTML anywhere.
-                </p>
-              </div>
-            </article>
-
-            <!-- Right: Interactive Pre-Visit Triage Sandbox -->
-            <article class="card stack-sm">
-              <div class="list-card-top" style="flex-wrap: wrap; gap: 0.5rem">
-                <div>
-                  <span class="lab-eyebrow">Interactive Sandbox</span>
-                  <h2 style="margin: 0.15rem 0 0">Pre-visit symptom triage</h2>
-                </div>
-                <span id="triageUrgencyBadge" class="badge status-held">MEDIUM URGENCY</span>
-              </div>
-
-              <div class="triage-chip-row" role="group" aria-label="Sample symptom presets">
-                <button
-                  type="button"
-                  class="triage-preset-chip active"
-                  data-symptom="Mild intermittent palpitations after coffee over the last 3 days"
-                >
-                  Palpitations
-                </button>
-                <button
-                  type="button"
-                  class="triage-preset-chip"
-                  data-symptom="Severe chest pain radiating to left arm with shortness of breath"
-                >
-                  Chest pain
-                </button>
-                <button
-                  type="button"
-                  class="triage-preset-chip"
-                  data-symptom="Low grade fever 100.4F and dry cough since yesterday"
-                >
-                  Fever &amp; cough
-                </button>
-                <button
-                  type="button"
-                  class="triage-preset-chip"
-                  data-symptom="Routine annual blood pressure check and prescription refill"
-                >
-                  Routine checkup
-                </button>
-              </div>
-
-              <label class="stack-xs">
-                <span class="label">Edit symptoms to test rules-based classifier</span>
-                <input
-                  id="homeTriageInput"
-                  type="text"
-                  class="input"
-                  value="Mild intermittent palpitations after coffee over the last 3 days"
-                />
-              </label>
-
-              <div class="triage-output-box">
-                <div class="list-card-top">
-                  <strong style="font-size: 0.82rem">Generated intake summary</strong>
-                  <span class="muted" style="font-size: 0.74rem">Source: Rules-based fallback</span>
-                </div>
-                <p id="homeTriageSummary" style="margin: 0.35rem 0 0; font-size: 0.85rem">
-                  Intermittent palpitations reported; schedule standard evaluation and monitor
-                  triggers.
-                </p>
-              </div>
-            </article>
-          </div>
-
-          <!-- Interactive Workspace Image Accordion -->
-          <div class="stack-sm">
-            <div class="list-card-top">
-              <h2 style="margin: 0">Interactive workspace accordion</h2>
-              <span class="muted" style="font-size: 0.82rem"
-                >Hover or click any panel to expand</span
-              >
-            </div>
-            <div class="image-accordion" id="homeImageAccordion">
-              <div class="accordion-panel active" data-acc-panel>
-                <img
-                  src="/assets/screenshots/patient.png"
-                  alt="Patient Booking Workspace"
-                  loading="lazy"
-                />
-                <div class="accordion-panel-label">
-                  <strong>Patient Booking</strong>
-                  <span>Forest Teal · Hold Timer</span>
-                </div>
-              </div>
-              <div class="accordion-panel" data-acc-panel>
-                <img
-                  src="/assets/screenshots/doctor.png"
-                  alt="Doctor Agenda Workspace"
-                  loading="lazy"
-                />
-                <div class="accordion-panel-label">
-                  <strong>Doctor Agenda</strong>
-                  <span>Clinical Blue · Notes &amp; Rx</span>
-                </div>
-              </div>
-              <div class="accordion-panel" data-acc-panel>
-                <img
-                  src="/assets/screenshots/admin.png"
-                  alt="Admin Console Workspace"
-                  loading="lazy"
-                />
-                <div class="accordion-panel-label">
-                  <strong>Admin Console</strong>
-                  <span>Dark Slate + Amber · Operations</span>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-    </main>
-
-    <!-- SVG Liquid Distortion Filter -->
-    <svg width="0" height="0" style="position: absolute" aria-hidden="true">
-      <defs>
-        <filter id="liquidDistortFilter">
-          <feTurbulence
-            type="fractalNoise"
-            baseFrequency="0.015 0.03"
-            numOctaves="2"
-            result="noise"
-          />
-          <feDisplacementMap
-            in="SourceGraphic"
-            in2="noise"
-            scale="10"
-            xChannelSelector="R"
-            yChannelSelector="G"
-          />
-        </filter>
-      </defs>
-    </svg>
-
-    <footer class="site-footer landing-footer">
-      <div class="container landing-footer-inner">
-        <div class="footer-brand-col">
-          <a href="/" class="brand-heartbeat" data-nav-link>
-            <span class="brand-logo-box" aria-hidden="true">
-              <svg width="16" height="16" viewBox="0 0 24 24">
-                <polyline class="heartbeat-path" points="2 12 6 12 9 5 13 19 16 12 22 12" />
+            <button type="button" class="hero-slot-chip" data-slot-time="14:30">14:30</button>
+            <span id="heroHoldBanner" class="hero-hold-pill" role="status" aria-live="polite">
+              <svg class="hero-check-svg" viewBox="0 0 24 24" aria-hidden="true">
+                <polyline id="heroCheckPath" class="hero-check-path draw-check" points="4 12 9.5 17.5 20 6.5" />
               </svg>
+              <span id="heroHoldText">Held 01:05</span>
             </span>
-            <span>PulseCare</span>
-          </a>
-          <p class="footer-note">
-            MIT-licensed full-stack portfolio project built with Express 5, TypeScript, PostgreSQL
-            &amp; Prisma.
+          </div>
+
+          <div class="hero-fan-row" style="display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap">
+            <div class="avatar-fan-group" title="4 seeded clinicians ready in demo">
+              <span class="avatar-fan-item" style="background: #0f766e">AM</span>
+              <span class="avatar-fan-item" style="background: #c2410c">ER</span>
+              <span class="avatar-fan-item" style="background: #4338ca">ML</span>
+              <span class="avatar-fan-item" style="background: #2563eb">SJ</span>
+            </div>
+            <span style="color: rgba(226, 232, 240, 0.82); font-size: 0.8rem">
+              4 specialists online · General, Derm, Neuro, Cardio
+            </span>
+          </div>
+
+          <div class="hero-fan-row" style="display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap">
+            <div class="avatar-fan-group" title="4 seeded clinicians ready in demo">
+              <span class="avatar-fan-item" style="background: #0f766e">AM</span>
+              <span class="avatar-fan-item" style="background: #c2410c">ER</span>
+              <span class="avatar-fan-item" style="background: #4338ca">ML</span>
+              <span class="avatar-fan-item" style="background: #2563eb">SJ</span>
+            </div>
+            <span style="color: rgba(226, 232, 240, 0.82); font-size: 0.8rem">
+              4 specialists online · General, Derm, Neuro, Cardio
+            </span>
+          </div>
+
+          <p class="landing-disclaimer">
+            Portfolio demo only: not HIPAA-compliant and not intended for real medical advice or
+            real personal health data.
           </p>
         </div>
-        <div class="footer-links-row">
-          <a
-            href="https://github.com/ManavSharma23/healthcare-appointment-manager"
-            target="_blank"
-            rel="noopener noreferrer"
-            >GitHub Repo</a
-          >
-          <a href="/docs">API Docs</a>
-          <a href="https://github.com/ManavSharma23" target="_blank" rel="noopener noreferrer"
-            >Author Profile</a
-          >
-          <a
-            href="https://github.com/ManavSharma23/healthcare-appointment-manager/issues"
-            target="_blank"
-            rel="noopener noreferrer"
-            >Contact</a
-          >
+
+        <!-- Right: Real Interactive App Screenshot Browser Frame (Patient / Doctor / Admin) -->
+        <div class="landing-hero-preview-col hero-booking-card-wrap">
+          <div id="heroPreviewWindow" class="browser-frame hero-tilt-frame is-floating" data-active-role="patient">
+            <div class="browser-frame-bar">
+              <div class="browser-dots" aria-hidden="true">
+                <span class="dot-red"></span>
+                <span class="dot-amber"></span>
+                <span class="dot-green"></span>
+              </div>
+              <div class="hero-preview-tabs" role="tablist" aria-label="Preview workspace">
+                <button type="button" class="hero-preview-tab active" data-preview-role="patient" role="tab"
+                  aria-selected="true">
+                  Patient
+                </button>
+                <button type="button" class="hero-preview-tab" data-preview-role="doctor" role="tab"
+                  aria-selected="false">
+                  Doctor
+                </button>
+                <button type="button" class="hero-preview-tab" data-preview-role="admin" role="tab"
+                  aria-selected="false">
+                  Admin
+                </button>
+              </div>
+              <button id="heroFloatToggleBtn" type="button" class="hero-float-toggle-dark" aria-pressed="false"
+                title="Pause or resume card float">
+                Pause
+              </button>
+            </div>
+            <div class="browser-frame-viewport">
+              <img id="heroPreviewImg" src="/assets/screenshots/patient.png"
+                alt="Live screenshot of PulseCare Patient workspace" loading="eager" />
+            </div>
+          </div>
         </div>
       </div>
-    </footer>
+    </section>
 
-    <div id="zoomTransitionLayer" class="zoom-transition-layer hidden" aria-hidden="true"></div>
-    <script type="module" src="/js/navbar.js"></script>
-    <script type="module" src="/js/landing.js"></script>
-  </body>
+    <!-- Tech Stack & Verified Badges -->
+    <section class="landing-strip">
+      <div class="container stack-sm">
+        <div class="tech-pills-row" aria-label="Technology stack">
+          <span class="tech-pill">Express 5</span>
+          <span class="tech-pill">TypeScript</span>
+          <span class="tech-pill">PostgreSQL</span>
+          <span class="tech-pill">Transactional outbox</span>
+          <span class="tech-pill">Role-based access</span>
+        </div>
+        <div class="status-badges-row" aria-label="Verified test and build status">
+          <span class="verify-badge verify-badge-green">
+            <span class="verify-dot"></span>
+            Vitest: 30 / 30 passing (3 suites)
+          </span>
+          <span class="verify-badge verify-badge-green">
+            <span class="verify-dot"></span>
+            TypeScript: Strict build clean
+          </span>
+          <span class="verify-badge verify-badge-blue">
+            <span class="verify-dot"></span>
+            Prettier: CI formatted
+          </span>
+          <span class="verify-badge verify-badge-teal">
+            <span class="verify-dot"></span>
+            DOM Safety: 0 innerHTML calls
+          </span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Role-based workspaces with Real Thumbnails -->
+    <section id="features" class="landing-section">
+      <div class="container stack-md">
+        <div class="list-card-top" style="flex-wrap: wrap; gap: 0.75rem">
+          <div class="section-head">
+            <h2>Role-based workspaces</h2>
+            <p class="muted">
+              One platform, a focused screen for each role. Click any card to zoom right in.
+            </p>
+          </div>
+          <a href="/features" data-nav-link class="btn btn-secondary btn-sm">Explore all features →</a>
+        </div>
+
+        <div class="workspace-cards-grid">
+          <article class="workspace-card workspace-card-patient">
+            <span class="workspace-accent-bar"></span>
+            <div class="workspace-thumb-wrap liquid-hover-target">
+              <img src="/assets/screenshots/patient.png" alt="Patient Scheduling workspace preview" loading="lazy" />
+            </div>
+            <h3>Patient Scheduling</h3>
+            <p class="muted">
+              Find a doctor, hold a slot with a live countdown, and share pre-visit symptoms.
+            </p>
+            <div class="mini-tags">
+              <span>Atomic holds</span>
+              <span>.ics invites</span>
+              <span>FIFO waitlist</span>
+            </div>
+            <a href="/app?role=patient" data-launch-role="patient" class="workspace-link link-emerald">
+              Open patient demo →
+            </a>
+          </article>
+
+          <article class="workspace-card workspace-card-doctor">
+            <span class="workspace-accent-bar"></span>
+            <div class="workspace-thumb-wrap liquid-hover-target">
+              <img src="/assets/screenshots/doctor.png" alt="Doctor Agenda workspace preview" loading="lazy" />
+            </div>
+            <h3>Doctor Agenda</h3>
+            <p class="muted">
+              Day &amp; week calendar with intake triage labelled AI or rules-based, plus Rx
+              builder.
+            </p>
+            <div class="mini-tags">
+              <span>Clinical notes</span>
+              <span>Prescriptions</span>
+              <span>No-show tracking</span>
+            </div>
+            <a href="/app?role=doctor" data-launch-role="doctor" class="workspace-link link-blue">
+              Open agenda →
+            </a>
+          </article>
+
+          <article class="workspace-card workspace-card-admin">
+            <span class="workspace-accent-bar"></span>
+            <div class="workspace-thumb-wrap liquid-hover-target">
+              <img src="/assets/screenshots/admin.png" alt="Admin Operations workspace preview" loading="lazy" />
+            </div>
+            <h3>Admin Operations</h3>
+            <p class="muted">
+              Provision doctors, preview leave conflicts, and monitor the notification outbox.
+            </p>
+            <div class="mini-tags">
+              <span>Shifts &amp; breaks</span>
+              <span>Conflict cancel</span>
+              <span>Retry queue</span>
+            </div>
+            <a href="/app?role=admin" data-launch-role="admin" class="workspace-link link-amber">
+              Open console →
+            </a>
+          </article>
+
+          <article class="workspace-card workspace-card-superadmin">
+            <span class="workspace-accent-bar"></span>
+            <div class="workspace-thumb-mini-panel">
+              <div class="mini-panel-row"><span>🔒 Elevated JWT</span><code>15m TTL</code></div>
+              <div class="mini-panel-row"><span>⚡ Kill-switches</span><code>Active</code></div>
+              <div class="mini-panel-row"><span>📋 Audit CSV</span><code>Sanitized</code></div>
+            </div>
+            <h3>Super Admin &amp; Audit</h3>
+            <p class="muted">
+              Elevated 15-minute session for live overrides, session revocation, and config
+              rollback.
+            </p>
+            <div class="mini-tags">
+              <span>Signed JWT</span>
+              <span>DB config</span>
+              <span>Safe CSV export</span>
+            </div>
+            <a href="/app?role=admin&tab=superadmin" data-launch-role="admin" class="workspace-link link-violet">
+              View audit tools →
+            </a>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Interactive "How a booking stays safe" Pipeline -->
+    <section class="landing-section landing-section-alt">
+      <div class="container stack-md">
+        <div class="list-card-top" style="flex-wrap: wrap; gap: 0.75rem">
+          <div>
+            <h2 style="margin: 0">How a booking stays safe</h2>
+            <p class="muted" style="margin: 0.25rem 0 0">
+              Click any step or press Play to trace the database guarantee.
+            </p>
+          </div>
+          <div class="btn-group">
+            <button id="homeFlowPlayBtn" type="button" class="btn btn-emerald btn-sm">
+              ▶ Play flow
+            </button>
+            <a href="/architecture" data-nav-link class="btn btn-secondary btn-sm">Full architecture →</a>
+          </div>
+        </div>
+
+        <div class="safe-steps-grid" id="homeSafeSteps">
+          <button type="button" class="safe-step-card safe-step-btn active" data-flow-step="0">
+            <div class="safe-step-line"></div>
+            <div class="safe-step-head">
+              <span class="safe-step-num">1</span>
+              <h3>Hold</h3>
+            </div>
+            <p class="muted">The slot is locked atomically via <code>uniq_doc_slot</code>.</p>
+          </button>
+          <button type="button" class="safe-step-card safe-step-btn" data-flow-step="1">
+            <div class="safe-step-line"></div>
+            <div class="safe-step-head">
+              <span class="safe-step-num">2</span>
+              <h3>Confirm</h3>
+            </div>
+            <p class="muted">Symptoms are attached and status moves to <code>confirmed</code>.</p>
+          </button>
+          <button type="button" class="safe-step-card safe-step-btn" data-flow-step="2">
+            <div class="safe-step-line"></div>
+            <div class="safe-step-head">
+              <span class="safe-step-num">3</span>
+              <h3>Outbox</h3>
+            </div>
+            <p class="muted">Email &amp; triage events enqueue in the same transaction.</p>
+          </button>
+          <button type="button" class="safe-step-card safe-step-btn" data-flow-step="3">
+            <div class="safe-step-line"></div>
+            <div class="safe-step-head">
+              <span class="safe-step-num">4</span>
+              <h3>Notify</h3>
+            </div>
+            <p class="muted">Worker drains queue with <code>SKIP LOCKED</code> and retries.</p>
+          </button>
+        </div>
+
+        <pre id="homeFlowInspector"
+          class="arch-code"><code>POST /patients/appointments → INSERT INTO appointments (status='held') ON CONFLICT → 409 SLOT_UNAVAILABLE</code></pre>
+      </div>
+    </section>
+
+    <!-- Interactive System Diagram & Live Intake Triage Sandbox -->
+    <section class="landing-section">
+      <div class="container stack-lg">
+        <div class="home-interactive-split">
+          <!-- Left: Clickable End-to-End Request Diagram -->
+          <article class="card stack-sm">
+            <div class="list-card-top" style="flex-wrap: wrap; gap: 0.5rem">
+              <div>
+                <span class="lab-eyebrow">Live Architecture Map</span>
+                <h2 style="margin: 0.15rem 0 0">Request lifecycle diagram</h2>
+              </div>
+              <button id="homeTraceBtn" type="button" class="btn btn-emerald btn-sm">
+                ▶ Trace request
+              </button>
+            </div>
+
+            <div class="home-diag-grid" id="homeDiagGrid" role="tablist" aria-label="Request lifecycle nodes">
+              <button type="button" class="home-diag-node active" data-diag-key="client" role="tab"
+                aria-selected="true">
+                <span class="diag-step">01</span>
+                <strong>Browser UI</strong>
+                <span>0 innerHTML</span>
+              </button>
+              <span class="diag-arrow" aria-hidden="true">→</span>
+              <button type="button" class="home-diag-node" data-diag-key="api" role="tab" aria-selected="false">
+                <span class="diag-step">02</span>
+                <strong>Express 5</strong>
+                <span>Helmet + Zod</span>
+              </button>
+              <span class="diag-arrow" aria-hidden="true">→</span>
+              <button type="button" class="home-diag-node" data-diag-key="db" role="tab" aria-selected="false">
+                <span class="diag-step">03</span>
+                <strong>PostgreSQL</strong>
+                <span>uniq_doc_slot</span>
+              </button>
+              <span class="diag-arrow" aria-hidden="true">→</span>
+              <button type="button" class="home-diag-node" data-diag-key="worker" role="tab" aria-selected="false">
+                <span class="diag-step">04</span>
+                <strong>Outbox</strong>
+                <span>SKIP LOCKED</span>
+              </button>
+            </div>
+
+            <div id="homeDiagDetail" class="home-diag-detail" role="tabpanel">
+              <div class="list-card-top">
+                <strong id="homeDiagTitle">Browser UI — Safe DOM Rendering</strong>
+                <code id="homeDiagFile">public/js/views/patient.js</code>
+              </div>
+              <p id="homeDiagBody" class="muted" style="margin: 0.35rem 0 0; font-size: 0.86rem">
+                Access tokens stay strictly in memory. All UI elements are built with
+                document.createElement and textContent — zero innerHTML anywhere.
+              </p>
+            </div>
+          </article>
+
+          <!-- Right: Interactive Pre-Visit Triage Sandbox -->
+          <article class="card stack-sm">
+            <div class="list-card-top" style="flex-wrap: wrap; gap: 0.5rem">
+              <div>
+                <span class="lab-eyebrow">Interactive Sandbox</span>
+                <h2 style="margin: 0.15rem 0 0">Pre-visit symptom triage</h2>
+              </div>
+              <span id="triageUrgencyBadge" class="badge status-held">MEDIUM URGENCY</span>
+            </div>
+
+            <div class="triage-chip-row" role="group" aria-label="Sample symptom presets">
+              <button type="button" class="triage-preset-chip active"
+                data-symptom="Mild intermittent palpitations after coffee over the last 3 days">
+                Palpitations
+              </button>
+              <button type="button" class="triage-preset-chip"
+                data-symptom="Severe chest pain radiating to left arm with shortness of breath">
+                Chest pain
+              </button>
+              <button type="button" class="triage-preset-chip"
+                data-symptom="Low grade fever 100.4F and dry cough since yesterday">
+                Fever &amp; cough
+              </button>
+              <button type="button" class="triage-preset-chip"
+                data-symptom="Routine annual blood pressure check and prescription refill">
+                Routine checkup
+              </button>
+            </div>
+
+            <label class="stack-xs">
+              <span class="label">Edit symptoms to test rules-based classifier</span>
+              <input id="homeTriageInput" type="text" class="input"
+                value="Mild intermittent palpitations after coffee over the last 3 days" />
+            </label>
+
+            <div class="triage-output-box">
+              <div class="list-card-top">
+                <strong style="font-size: 0.82rem">Generated intake summary</strong>
+                <span class="muted" style="font-size: 0.74rem">Source: Rules-based fallback</span>
+              </div>
+              <p id="homeTriageSummary" style="margin: 0.35rem 0 0; font-size: 0.85rem">
+                Intermittent palpitations reported; schedule standard evaluation and monitor
+                triggers.
+              </p>
+            </div>
+          </article>
+        </div>
+
+        <!-- Interactive Workspace Image Accordion -->
+        <div class="stack-sm">
+          <div class="list-card-top">
+            <h2 style="margin: 0">Interactive workspace accordion</h2>
+            <span class="muted" style="font-size: 0.82rem">Hover or click any panel to expand</span>
+          </div>
+          <div class="image-accordion" id="homeImageAccordion">
+            <div class="accordion-panel active" data-acc-panel>
+              <img src="/assets/screenshots/patient.png" alt="Patient Booking Workspace" loading="lazy" />
+              <div class="accordion-panel-label">
+                <strong>Patient Booking</strong>
+                <span>Forest Teal · Hold Timer</span>
+              </div>
+            </div>
+            <div class="accordion-panel" data-acc-panel>
+              <img src="/assets/screenshots/doctor.png" alt="Doctor Agenda Workspace" loading="lazy" />
+              <div class="accordion-panel-label">
+                <strong>Doctor Agenda</strong>
+                <span>Clinical Blue · Notes &amp; Rx</span>
+              </div>
+            </div>
+            <div class="accordion-panel" data-acc-panel>
+              <img src="/assets/screenshots/admin.png" alt="Admin Console Workspace" loading="lazy" />
+              <div class="accordion-panel-label">
+                <strong>Admin Console</strong>
+                <span>Dark Slate + Amber · Operations</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- SVG Liquid Distortion Filter -->
+  <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+    <defs>
+      <filter id="liquidDistortFilter">
+        <feTurbulence type="fractalNoise" baseFrequency="0.015 0.03" numOctaves="2" result="noise" />
+        <feDisplacementMap in="SourceGraphic" in2="noise" scale="10" xChannelSelector="R" yChannelSelector="G" />
+      </filter>
+    </defs>
+  </svg>
+
+  <footer class="site-footer landing-footer">
+    <div class="container landing-footer-inner">
+      <div class="footer-brand-col">
+        <a href="/" class="brand-heartbeat" data-nav-link>
+          <span class="brand-logo-box" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24">
+              <polyline class="heartbeat-path" points="2 12 6 12 9 5 13 19 16 12 22 12" />
+            </svg>
+          </span>
+          <span>PulseCare</span>
+        </a>
+        <p class="footer-note">
+          MIT-licensed full-stack portfolio project built with Express 5, TypeScript, PostgreSQL
+          &amp; Prisma.
+        </p>
+      </div>
+      <div class="footer-links-row">
+        <a href="https://github.com/ManavSharma23/healthcare-appointment-manager" target="_blank"
+          rel="noopener noreferrer">GitHub Repo</a>
+        <a href="/docs">API Docs</a>
+        <a href="https://github.com/ManavSharma23" target="_blank" rel="noopener noreferrer">Author Profile</a>
+        <a href="https://github.com/ManavSharma23/healthcare-appointment-manager/issues" target="_blank"
+          rel="noopener noreferrer">Contact</a>
+      </div>
+    </div>
+  </footer>
+
+  <div id="zoomTransitionLayer" class="zoom-transition-layer hidden" aria-hidden="true"></div>
+  <script type="module" src="/js/navbar.js"></script>
+  <script type="module" src="/js/landing.js"></script>
+</body>
+
 </html>
