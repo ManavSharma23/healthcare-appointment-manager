@@ -185,6 +185,18 @@ erDiagram
 
 ---
 
+## Deploy on Render (1-Click Blueprint for Resume & GitHub)
+
+This repository includes a [`render.yaml`](render.yaml) Blueprint so recruiters and visitors can test the full app online with zero local setup:
+
+1. In Render, click **New + → Blueprint** and select `ManavSharma23/healthcare-appointment-manager`.
+2. Render automatically provisions the free **PostgreSQL** database (`pulsecare-db`), builds TypeScript, runs `prisma migrate deploy` + `prisma db seed`, generates all required secrets, and sets `DEMO_MODE=true`.
+3. Once live, share the Render URL (`https://<your-service>.onrender.com`) on your GitHub repo description and resume — anyone can click **Launch Patient Demo**, **Doctor**, **Admin**, or run the **Live Lab** double-booking race directly in their browser.
+
+_(If you are reusing an existing Render PostgreSQL database, connect a Web Service manually and set `DATABASE_URL` to your Internal Database URL with `?schema=pulsecare`.)_
+
+---
+
 ## Local Setup
 
 ### Prerequisites

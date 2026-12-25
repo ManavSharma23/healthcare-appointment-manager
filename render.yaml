@@ -1,0 +1,39 @@
+databases:
+  - name: pulsecare-db
+    plan: free
+    databaseName: pulsecare
+    user: pulsecare
+
+services:
+  - type: web
+    name: pulsecare-demo
+    runtime: node
+    plan: free
+    healthCheckPath: /health
+    buildCommand: npm ci --include=dev --legacy-peer-deps && npm run db:generate && npm run build
+    startCommand: npm run db:migrate && npm run db:seed && npm start
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DEMO_MODE
+        value: "true"
+      - key: CLINIC_TIMEZONE
+        value: Asia/Kolkata
+      - key: TRUST_PROXY
+        value: "1"
+      - key: SEED_PASSWORD
+        value: DemoPassword123
+      - key: DATABASE_URL
+        fromDatabase:
+          name: pulsecare-db
+          property: connectionString
+      - key: JWT_SECRET
+        generateValue: true
+      - key: JWT_REFRESH_SECRET
+        generateValue: true
+      - key: SUPERADMIN_ACCESS_KEY
+        generateValue: true
+      - key: CRON_SECRET
+        generateValue: true
+      - key: TOKEN_ENC_KEY
+        generateValue: true
