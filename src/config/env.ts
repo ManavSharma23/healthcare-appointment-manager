@@ -52,7 +52,7 @@ const rawEnv = {
   TOKEN_ENC_KEY: resolveSecret('TOKEN_ENC_KEY', 32, 32),
   CORS_ORIGINS: process.env.CORS_ORIGINS || 'http://localhost:4000,http://127.0.0.1:4000',
   CLINIC_TIMEZONE: process.env.CLINIC_TIMEZONE || 'Asia/Kolkata',
-  DEMO_MODE: process.env.DEMO_MODE ?? (isProd ? 'false' : 'true'),
+  DEMO_MODE: process.env.DEMO_MODE ?? 'true',
   LOG_LEVEL: process.env.LOG_LEVEL || (isTest ? 'silent' : 'info'),
   TRUST_PROXY: process.env.TRUST_PROXY ?? (isProd ? '1' : '0'),
   GEMINI_API_KEY: process.env.GEMINI_API_KEY?.trim() || undefined,
