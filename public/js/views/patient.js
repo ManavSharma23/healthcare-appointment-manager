@@ -14,9 +14,11 @@ let activeHold = null;
 let holdTimer = null;
 let holdTotalMs = 5 * 60_000;
 let selectedDoctor = null;
+let selectedSpec = 'All';
 let selectedDate = formatDateOnly(new Date(Date.now() + 86_400_000));
 let pendingSlot = null;
 let reschedulingAppt = null;
+let allDoctorsCache = [];
 let doctorsCache = [];
 let nextSlotByDoctor = new Map();
 let appointmentsCache = [];
@@ -69,6 +71,90 @@ function firstName(name) {
       .trim()
       .split(/\s+/)[0] || 'there'
   );
+}
+
+function getTimeOfDayGreeting(timezone) {
+  try {
+    const hourStr = new Intl.DateTimeFormat('en-GB', {
+      hour: 'numeric',
+      hour12: false,
+      ...(timezone ? { timeZone: timezone } : {}),
+    }).format(new Date());
+    const h = Number(hourStr);
+    if (h >= 5 && h < 12) return 'Good morning';
+    if (h >= 12 && h < 17) return 'Good afternoon';
+    return 'Good evening';
+  } catch {
+    return 'Good day';
+  }
+}
+
+function formatTimezoneShort(timezone) {
+  if (!timezone || timezone === 'Asia/Kolkata') return 'IST';
+  try {
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone: timezone,
+      timeZoneName: 'short',
+    }).formatToParts(new Date());
+    return parts.find((p) => p.type === 'timeZoneName')?.value || timezone;
+  } catch {
+    return timezone;
+  }
+}
+
+function formatTimeOnly(iso, timezone) {
+  try {
+    return new Intl.DateTimeFormat('en-GB', {
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+      ...(timezone ? { timeZone: timezone } : {}),
+    }).format(new Date(iso));
+  } catch {
+    return '';
+  }
+}
+
+function getVisitCalendarParts(iso, timezone) {
+  try {
+    const dt = new Date(iso);
+    const month = new Intl.DateTimeFormat('en-GB', {
+      month: 'short',
+      ...(timezone ? { timeZone: timezone } : {}),
+    }).format(dt);
+    const day = new Intl.DateTimeFormat('en-GB', {
+      day: 'numeric',
+      ...(timezone ? { timeZone: timezone } : {}),
+    }).format(dt);
+    const weekday = new Intl.DateTimeFormat('en-GB', {
+      weekday: 'short',
+      ...(timezone ? { timeZone: timezone } : {}),
+    }).format(dt);
+    const time = formatTimeOnly(iso, timezone);
+    const tag = relativeDayTag(iso, timezone);
+    const headlineDay =
+      tag === 'TODAY' ? 'Today' : tag === 'TOMORROW' ? 'Tomorrow' : `${weekday} ${day} ${month}`;
+    return { month, day, time, headlineDay };
+  } catch {
+    return { month: '—', day: '—', time: '', headlineDay: 'Upcoming' };
+  }
+}
+
+function buildDayStripEntries() {
+  const base = new Date();
+  const startOffset = base.getHours() >= 17 ? 1 : 0;
+  const entries = [];
+  for (let i = 0; i < 6; i++) {
+    const d = new Date(Date.now() + (startOffset + i) * 86_400_000);
+    const dateStr = formatDateOnly(d);
+    let topLabel;
+    if (dateStr === formatDateOnly(new Date())) topLabel = 'Today';
+    else if (dateStr === formatDateOnly(new Date(Date.now() + 86_400_000))) topLabel = 'Tomorrow';
+    else topLabel = new Intl.DateTimeFormat('en-GB', { weekday: 'short' }).format(d);
+    const dayNum = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' }).format(d);
+    entries.push({ dateStr, topLabel, bottomLabel: dayNum });
+  }
+  return entries;
 }
 
 function formatDayLabel(dateStr, timezone) {
@@ -236,24 +322,18 @@ export function renderPatientSidebarExtras(container, prescriptions, onRefresh) 
     medCard.className = 'sidebar-card';
     const eyebrow = document.createElement('span');
     eyebrow.className = 'sidebar-card-eyebrow';
-    eyebrow.textContent = "Today's medication";
+    eyebrow.textContent = `Medication today · Day ${elapsedDays} of ${totalDays}`;
     const title = document.createElement('p');
     title.className = 'sidebar-card-title';
     title.textContent = med.medicine;
     const sub = document.createElement('p');
     sub.className = 'sidebar-card-sub';
-    sub.textContent = `${med.dosage} · ${String(med.frequency).replace(/_/g, ' ')} · Day ${elapsedDays} of ${totalDays}`;
-    const bar = document.createElement('div');
-    bar.className = 'sidebar-progress';
-    const fill = document.createElement('div');
-    fill.className = 'sidebar-progress-fill';
-    fill.style.width = `${pct}%`;
-    bar.appendChild(fill);
+    sub.textContent = `${med.dosage} · ${String(med.frequency).replace(/_/g, ' ')}`;
 
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = taken ? 'btn btn-ghost-dark btn-sm btn-block' : 'btn btn-mint btn-sm btn-block';
-    btn.textContent = taken ? 'Taken today ✓' : 'Mark as taken';
+    btn.textContent = taken ? 'Taken today ✓' : '✓ Mark as taken';
     btn.addEventListener('click', () => {
       const prev = isMedTakenToday(med.medicine);
       const next = !prev;
@@ -273,33 +353,23 @@ export function renderPatientSidebarExtras(container, prescriptions, onRefresh) 
       if (onRefresh) onRefresh();
     });
 
-    medCard.append(eyebrow, title, sub, bar, btn);
+    const bar = document.createElement('div');
+    bar.className = 'sidebar-progress';
+    const fill = document.createElement('div');
+    fill.className = 'sidebar-progress-fill';
+    fill.style.width = `${pct}%`;
+    bar.appendChild(fill);
+
+    medCard.append(eyebrow, title, sub, btn, bar);
     container.appendChild(medCard);
   }
 
   const helpCard = document.createElement('div');
   helpCard.className = 'sidebar-urgent-card';
-  const phoneIcon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  phoneIcon.setAttribute('width', '17');
-  phoneIcon.setAttribute('height', '17');
-  phoneIcon.setAttribute('viewBox', '0 0 24 24');
-  phoneIcon.setAttribute('fill', 'none');
-  phoneIcon.setAttribute('stroke', 'currentColor');
-  phoneIcon.setAttribute('stroke-width', '1.9');
-  phoneIcon.setAttribute('stroke-linecap', 'round');
-  phoneIcon.setAttribute('stroke-linejoin', 'round');
-  phoneIcon.setAttribute('class', 'sidebar-urgent-icon');
-  phoneIcon.setAttribute('aria-hidden', 'true');
-  const phonePath = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-  phonePath.setAttribute(
-    'd',
-    'M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.12.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.58 2.81.7A2 2 0 0 1 22 16.92z'
-  );
-  phoneIcon.appendChild(phonePath);
-
   const helpBody = document.createElement('div');
   helpBody.className = 'sidebar-urgent-body';
   const hTitle = document.createElement('strong');
+  hTitle.className = 'urgent-heading';
   hTitle.textContent = 'Need urgent help?';
   const hText = document.createElement('p');
   hText.append(document.createTextNode("Don't wait for an appointment. In India, call "));
@@ -308,25 +378,22 @@ export function renderPatientSidebarExtras(container, prescriptions, onRefresh) 
   num.textContent = '112';
   hText.append(num, document.createTextNode('.'));
   helpBody.append(hTitle, hText);
-  helpCard.append(phoneIcon, helpBody);
+  helpCard.append(helpBody);
   container.appendChild(helpCard);
 }
 
 function buildGreetingHeader(user, publicConfig, customSubtitle) {
   const row = document.createElement('header');
-  row.className = 'greeting-row';
+  row.className = 'greeting-row greeting-row-clean';
   const left = document.createElement('div');
   const h1 = document.createElement('h1');
   h1.className = 'greeting-title';
-  h1.textContent = `Good to see you, ${firstName(user?.name)}`;
+  h1.textContent = `${getTimeOfDayGreeting(publicConfig?.clinicTimezone)}, ${firstName(user?.name)}`;
   const sub = document.createElement('p');
   sub.className = 'greeting-sub';
   sub.textContent = customSubtitle;
   left.append(h1, sub);
-  const pill = document.createElement('span');
-  pill.className = 'clinic-pill';
-  pill.textContent = `PulseCare Clinical Platform · ${publicConfig?.clinicTimezone || 'Asia/Kolkata'}`;
-  row.append(left, pill);
+  row.append(left);
   return row;
 }
 
@@ -334,17 +401,47 @@ function buildStepper(activeStep) {
   const ol = document.createElement('ol');
   ol.id = 'bookingStepper';
   ol.className = 'stepper';
-  ['Doctor', 'Date & slot', 'Symptoms & confirm'].forEach((label, idx) => {
+  const steps = ['Doctor', 'Date & slot', 'Symptoms & confirm'];
+  steps.forEach((label, idx) => {
     const n = idx + 1;
+    const isDone = n < activeStep;
+    const isActive = n === activeStep;
     const li = document.createElement('li');
     li.dataset.step = String(n);
-    li.className = n === activeStep ? 'active' : n < activeStep ? 'done' : '';
-    li.setAttribute('aria-current', n === activeStep ? 'step' : 'false');
+    li.className = isActive ? 'active' : isDone ? 'done' : '';
+    li.setAttribute('aria-current', isActive ? 'step' : 'false');
     const num = document.createElement('span');
     num.className = 'step-num';
-    num.textContent = String(n);
-    li.append(num, document.createTextNode(label));
+    if (isDone) {
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      svg.setAttribute('width', '13');
+      svg.setAttribute('height', '13');
+      svg.setAttribute('viewBox', '0 0 24 24');
+      svg.setAttribute('fill', 'none');
+      svg.setAttribute('stroke', 'currentColor');
+      svg.setAttribute('stroke-width', '3');
+      svg.setAttribute('stroke-linecap', 'round');
+      svg.setAttribute('stroke-linejoin', 'round');
+      svg.setAttribute('aria-hidden', 'true');
+      const chk = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
+      chk.setAttribute('points', '20 6 9 17 4 12');
+      svg.appendChild(chk);
+      num.appendChild(svg);
+    } else {
+      num.textContent = String(n);
+    }
+    const lbl = document.createElement('span');
+    lbl.className = 'step-label';
+    lbl.textContent = label;
+    li.append(num, lbl);
     ol.appendChild(li);
+
+    if (idx < steps.length - 1) {
+      const conn = document.createElement('li');
+      conn.className = `step-connector ${n < activeStep ? 'done' : ''}`;
+      conn.setAttribute('aria-hidden', 'true');
+      ol.appendChild(conn);
+    }
   });
   return ol;
 }
@@ -367,49 +464,68 @@ function summaryNoticeText(symptomForm, visitNote) {
 
 function buildNextVisitCard(nextAppt, { onCancelled, onReschedule }) {
   const card = document.createElement('section');
-  card.className = 'next-visit-hero';
-  card.setAttribute('aria-label', 'Next upcoming appointment');
+  card.className = 'card next-visit-card stack-sm';
+  card.setAttribute('aria-label', 'Your next visit');
+
+  const eye = document.createElement('span');
+  eye.className = 'next-visit-card-eyebrow';
+  eye.textContent = 'Your next visit';
+  card.appendChild(eye);
 
   if (!nextAppt) {
-    const eye = document.createElement('span');
-    eye.className = 'next-visit-eyebrow';
-    eye.textContent = 'NEXT VISIT';
     const title = document.createElement('p');
-    title.className = 'next-visit-date';
+    title.className = 'next-visit-card-empty-title';
     title.textContent = 'No visit scheduled';
     const sub = document.createElement('p');
-    sub.className = 'next-visit-doc';
-    sub.textContent = 'Pick a doctor and time slot to book your next consultation.';
-    card.append(eye, title, sub);
+    sub.className = 'muted';
+    sub.textContent = 'Pick a doctor and time slot on the left to book your next consultation.';
+    card.append(title, sub);
     return card;
   }
 
-  const top = document.createElement('div');
-  top.className = 'list-card-top';
-  const eye = document.createElement('span');
-  eye.className = 'next-visit-eyebrow';
-  eye.textContent = `NEXT VISIT · ${relativeDayTag(nextAppt.slot_start, nextAppt.timezone)}`;
-  const badge = document.createElement('span');
-  badge.className = 'badge badge-glass';
-  badge.textContent = nextAppt.status.toUpperCase();
-  top.append(eye, badge);
+  const parts = getVisitCalendarParts(nextAppt.slot_start, nextAppt.timezone);
 
-  const mid = document.createElement('div');
-  const dateEl = document.createElement('p');
-  dateEl.className = 'next-visit-date';
-  dateEl.textContent = formatHeroTime(nextAppt.slot_start, nextAppt.timezone);
+  const summaryRow = document.createElement('div');
+  summaryRow.className = 'next-visit-summary-row';
+
+  const calBadge = document.createElement('div');
+  calBadge.className = 'visit-cal-badge';
+  calBadge.setAttribute('aria-hidden', 'true');
+  const calMonth = document.createElement('span');
+  calMonth.className = 'visit-cal-month';
+  calMonth.textContent = parts.month;
+  const calDay = document.createElement('strong');
+  calDay.className = 'visit-cal-day';
+  calDay.textContent = parts.day;
+  calBadge.append(calMonth, calDay);
+
+  const metaCol = document.createElement('div');
+  metaCol.className = 'next-visit-meta-col';
+  const dateEl = document.createElement('strong');
+  dateEl.className = 'next-visit-card-date';
+  dateEl.textContent = `${parts.headlineDay}, ${parts.time}`;
   const docEl = document.createElement('p');
-  docEl.className = 'next-visit-doc';
+  docEl.className = 'next-visit-card-doc';
   docEl.textContent = `${nextAppt.doctor_name} · ${nextAppt.specialisation}`;
-  mid.append(dateEl, docEl);
+  const statusLine = document.createElement('span');
+  statusLine.className = `next-visit-status-line status-${nextAppt.status}`;
+  const statusDot = document.createElement('span');
+  statusDot.className = 'status-dot-inline';
+  statusDot.setAttribute('aria-hidden', 'true');
+  const stLabel =
+    nextAppt.status.charAt(0).toUpperCase() + String(nextAppt.status).slice(1).toLowerCase();
+  statusLine.append(statusDot, document.createTextNode(stLabel));
+  metaCol.append(dateEl, docEl, statusLine);
+
+  summaryRow.append(calBadge, metaCol);
 
   const actions = document.createElement('div');
   actions.className = 'next-visit-actions';
 
   const icsBtn = document.createElement('button');
   icsBtn.type = 'button';
-  icsBtn.className = 'btn btn-white btn-sm';
-  icsBtn.textContent = 'Add to calendar (.ics)';
+  icsBtn.className = 'btn btn-primary btn-sm';
+  icsBtn.textContent = 'Add to calendar';
   icsBtn.addEventListener('click', () => {
     logClientActivity('Downloaded calendar invite (.ics)');
     downloadAuthenticatedFile(
@@ -418,10 +534,18 @@ function buildNextVisitCard(nextAppt, { onCancelled, onReschedule }) {
     ).catch((e) => showToast(e.message, 'error'));
   });
 
+  const reschBtn = document.createElement('button');
+  reschBtn.type = 'button';
+  reschBtn.className = 'btn btn-secondary btn-sm';
+  reschBtn.textContent = 'Reschedule';
+  reschBtn.addEventListener('click', () => onReschedule(nextAppt));
+
+  actions.append(icsBtn, reschBtn);
+
   const cancelBtn = document.createElement('button');
   cancelBtn.type = 'button';
-  cancelBtn.className = 'btn btn-ghost-dark btn-sm';
-  cancelBtn.textContent = 'Cancel visit';
+  cancelBtn.className = 'text-link-danger';
+  cancelBtn.textContent = 'Cancel this visit';
   cancelBtn.addEventListener('click', async () => {
     const ok = await showConfirmDialog({
       title: 'Cancel this visit?',
@@ -440,46 +564,114 @@ function buildNextVisitCard(nextAppt, { onCancelled, onReschedule }) {
     }
   });
 
-  actions.append(icsBtn, cancelBtn);
-
-  const reschBtn = document.createElement('button');
-  reschBtn.type = 'button';
-  reschBtn.className = 'btn btn-ghost-dark btn-sm btn-block';
-  reschBtn.textContent = 'Reschedule without cancelling first';
-  reschBtn.addEventListener('click', () => onReschedule(nextAppt));
-
-  card.append(top, mid, actions, reschBtn);
+  card.append(summaryRow, actions, cancelBtn);
   return card;
 }
 
-function buildPastVisitCard(pastAppt, startCollapsed = false) {
+function buildPastVisitCard(pastAppt, startCollapsed = true) {
   const card = document.createElement('section');
-  card.className = 'card';
+  card.className = 'card last-visit-card stack-sm';
 
-  const top = document.createElement('div');
-  top.className = 'list-card-top';
+  const head = document.createElement('div');
+  head.className = 'last-visit-head';
   const title = document.createElement('h3');
-  title.textContent = 'Past visit';
+  title.textContent = 'Last visit';
+  head.appendChild(title);
+
   if (!pastAppt) {
-    top.appendChild(title);
     const p = document.createElement('p');
     p.className = 'muted';
     p.textContent = 'Completed visit summaries and prescriptions will appear here.';
-    card.append(top, p);
+    card.append(head, p);
     return card;
   }
 
-  const badge = document.createElement('span');
-  badge.className = 'badge status-completed';
-  badge.textContent = 'COMPLETED';
-  top.append(title, badge);
-
   const meta = document.createElement('p');
   meta.className = 'meta-line';
-  meta.textContent = `${pastAppt.doctor_name} · ${pastAppt.specialisation} · ${formatCompactDateTime(pastAppt.slot_start, pastAppt.timezone)}`;
+  const visitDay = formatCompactDateTime(pastAppt.slot_start, pastAppt.timezone).split(',')[0];
+  meta.textContent = `${visitDay} · ${pastAppt.doctor_name}, ${pastAppt.specialisation}`;
+  head.appendChild(meta);
 
+  const summaryQuote = document.createElement('p');
+  summaryQuote.className = 'last-visit-quote';
+  const rawSummary =
+    pastAppt.visit_note?.ai_patient_summary ||
+    pastAppt.visit_note?.notes ||
+    'Clinical visit notes recorded.';
+  summaryQuote.textContent = rawSummary.replace(/^Visit summary\s*\([^)]*\):\s*/i, '');
+
+  // Clean key-value hairline table
+  const kvList = document.createElement('div');
+  kvList.className = 'visit-kv-list';
+
+  const firstRx = Array.isArray(pastAppt.visit_note?.prescription)
+    ? pastAppt.visit_note.prescription[0]
+    : null;
+  if (firstRx) {
+    const rxRow = document.createElement('div');
+    rxRow.className = 'visit-kv-row';
+    const rxName = document.createElement('strong');
+    rxName.textContent = `${firstRx.medicine} ${firstRx.dosage}`;
+    const rxMeta = document.createElement('span');
+    const freq = String(firstRx.frequency || 'daily').replace(/_/g, ' ');
+    rxMeta.textContent = `${freq.charAt(0).toUpperCase() + freq.slice(1)}, ${firstRx.duration}`;
+    rxRow.append(rxName, rxMeta);
+    kvList.appendChild(rxRow);
+  }
+
+  if (pastAppt.symptom_form) {
+    const reasonRow = document.createElement('div');
+    reasonRow.className = 'visit-kv-row';
+    const rLbl = document.createElement('span');
+    rLbl.className = 'kv-label';
+    rLbl.textContent = 'Reason for visit';
+    const rVal = document.createElement('span');
+    rVal.className = 'kv-val';
+    const reasonText =
+      pastAppt.symptom_form.ai_summary?.chief_complaint || pastAppt.symptom_form.symptoms || '—';
+    rVal.textContent = reasonText.length > 34 ? `${reasonText.slice(0, 32)}…` : reasonText;
+    rVal.title = reasonText;
+    reasonRow.append(rLbl, rVal);
+    kvList.appendChild(reasonRow);
+  }
+
+  // Visit rating row (1-5 stars)
+  const rateRow = document.createElement('div');
+  rateRow.className = 'visit-kv-row';
+  const rateLbl = document.createElement('span');
+  rateLbl.className = 'kv-label';
+  rateLbl.textContent = 'Your rating';
+  const stars = document.createElement('div');
+  stars.className = 'star-row star-row-compact';
+  for (let s = 1; s <= 5; s++) {
+    const sb = document.createElement('button');
+    sb.type = 'button';
+    sb.className = `star-btn-inline ${(pastAppt.rating || 0) >= s ? 'active' : ''}`;
+    sb.textContent = '★';
+    sb.setAttribute('aria-label', `Rate ${s} out of 5`);
+    sb.addEventListener('click', async () => {
+      try {
+        await apiFetch(`/patients/appointments/${pastAppt.id}/feedback`, {
+          method: 'POST',
+          body: { rating: s },
+        });
+        pastAppt.rating = s;
+        stars
+          .querySelectorAll('.star-btn-inline')
+          .forEach((b, idx) => b.classList.toggle('active', idx < s));
+        showToast('Thank you for rating your visit!', 'success');
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    });
+    stars.appendChild(sb);
+  }
+  rateRow.append(rateLbl, stars);
+  kvList.appendChild(rateRow);
+
+  // Expandable full details + Print button
   const detailsWrap = document.createElement('div');
-  detailsWrap.className = startCollapsed ? 'hidden' : '';
+  detailsWrap.className = startCollapsed ? 'hidden stack-sm' : 'stack-sm';
 
   const timeline = document.createElement('div');
   timeline.className = 'timeline';
@@ -512,86 +704,41 @@ function buildPastVisitCard(pastAppt, startCollapsed = false) {
     c.className = 'timeline-copy';
     c.textContent = pastAppt.visit_note.ai_patient_summary || pastAppt.visit_note.notes;
     item.append(dot, t, c);
-    if (Array.isArray(pastAppt.visit_note.prescription)) {
-      for (const rx of pastAppt.visit_note.prescription.slice(0, 2)) {
-        const box = document.createElement('div');
-        box.className = 'rx-chip-box';
-        const rxName = document.createElement('strong');
-        rxName.textContent = `${rx.medicine} ${rx.dosage}`;
-        const rxMeta = document.createElement('span');
-        const freq = String(rx.frequency || 'daily').replace(/_/g, ' ');
-        rxMeta.textContent = `${freq.charAt(0).toUpperCase() + freq.slice(1)} · ${rx.duration}`;
-        box.append(rxName, rxMeta);
-        item.appendChild(box);
-      }
-    }
     timeline.appendChild(item);
   }
-  detailsWrap.appendChild(timeline);
-
-  const noticeText = summaryNoticeText(pastAppt.symptom_form, pastAppt.visit_note);
-  if (noticeText) {
-    const notice = document.createElement('div');
-    notice.className = 'fallback-notice';
-    notice.textContent = noticeText;
-    detailsWrap.appendChild(notice);
-  }
+  const printBtn = document.createElement('button');
+  printBtn.type = 'button';
+  printBtn.className = 'btn btn-secondary btn-sm btn-block';
+  printBtn.textContent = 'Print / Save PDF';
+  printBtn.addEventListener('click', () => window.print());
+  detailsWrap.append(timeline, printBtn);
 
   const toggleBtn = document.createElement('button');
   toggleBtn.type = 'button';
-  toggleBtn.className = 'expand-btn';
-  toggleBtn.style.marginTop = '0.45rem';
+  toggleBtn.className = 'summary-toggle-link';
   toggleBtn.setAttribute('aria-expanded', String(!startCollapsed));
-  toggleBtn.textContent = startCollapsed ? 'Show details ▾' : 'Hide details ▴';
+  toggleBtn.textContent = startCollapsed ? 'View full summary' : 'Hide full summary';
   toggleBtn.addEventListener('click', () => {
     const hidden = detailsWrap.classList.toggle('hidden');
     toggleBtn.setAttribute('aria-expanded', String(!hidden));
-    toggleBtn.textContent = hidden ? 'Show details ▾' : 'Hide details ▴';
+    toggleBtn.textContent = hidden ? 'View full summary' : 'Hide full summary';
   });
 
-  const printBtn = document.createElement('button');
-  printBtn.type = 'button';
-  printBtn.className = 'btn btn-secondary btn-block';
-  printBtn.style.marginTop = '0.65rem';
-  printBtn.textContent = 'Print / Save PDF';
-  printBtn.addEventListener('click', () => window.print());
-
-  // Visit rating (1-5 stars)
-  const rateWrap = document.createElement('div');
-  rateWrap.className = 'list-card-top';
-  rateWrap.style.marginTop = '0.65rem';
-  const rateLbl = document.createElement('span');
-  rateLbl.className = 'meta-line';
-  rateLbl.textContent = pastAppt.rating ? `Your rating: ${pastAppt.rating}/5` : 'Rate this visit:';
-  const stars = document.createElement('div');
-  stars.className = 'star-row';
-  for (let s = 1; s <= 5; s++) {
-    const sb = document.createElement('button');
-    sb.type = 'button';
-    sb.className = `star-btn ${(pastAppt.rating || 0) >= s ? 'active' : ''}`;
-    sb.textContent = '★';
-    sb.setAttribute('aria-label', `Rate ${s} out of 5`);
-    sb.addEventListener('click', async () => {
-      try {
-        await apiFetch(`/patients/appointments/${pastAppt.id}/feedback`, {
-          method: 'POST',
-          body: { rating: s },
-        });
-        pastAppt.rating = s;
-        rateLbl.textContent = `Your rating: ${s}/5`;
-        stars
-          .querySelectorAll('.star-btn')
-          .forEach((b, idx) => b.classList.toggle('active', idx < s));
-        showToast('Thank you for rating your visit!', 'success');
-      } catch (err) {
-        showToast(err.message, 'error');
-      }
-    });
-    stars.appendChild(sb);
+  const footWrap = document.createElement('div');
+  footWrap.className = 'last-visit-footer';
+  footWrap.appendChild(toggleBtn);
+  const noticeText = summaryNoticeText(pastAppt.symptom_form, pastAppt.visit_note);
+  if (noticeText) {
+    const footNote = document.createElement('span');
+    footNote.className = 'meta-line';
+    footNote.textContent = noticeText
+      .replace(/^Both summaries:\s*/i, 'Summaries are ')
+      .replace(/^Summary:\s*/i, 'Summary is ')
+      .replace(/\s*·\s*/g, ', ');
+    footWrap.appendChild(footNote);
   }
-  rateWrap.append(rateLbl, stars);
 
-  card.append(top, meta, toggleBtn, detailsWrap, rateWrap, printBtn);
+  card.append(head, summaryQuote, kvList, detailsWrap, footWrap);
   return card;
 }
 
@@ -643,17 +790,18 @@ async function fetchPatientData() {
 
 function computeUpcomingSubtitle() {
   const now = Date.now();
-  const upcoming = appointmentsCache.filter(
-    (a) => a.status === 'confirmed' && new Date(a.slot_start).getTime() >= now - 3600_000
-  );
+  const upcoming = appointmentsCache
+    .filter((a) => a.status === 'confirmed' && new Date(a.slot_start).getTime() >= now - 3600_000)
+    .sort((a, b) => new Date(a.slot_start).getTime() - new Date(b.slot_start).getTime());
   if (!upcoming.length) return 'No upcoming visits — pick a doctor and slot to book.';
-  if (upcoming.length === 1) {
-    const tag = relativeDayTag(upcoming[0].slot_start, upcoming[0].timezone).toLowerCase();
-    return tag === 'today' || tag === 'tomorrow'
-      ? `You have 1 upcoming appointment ${tag}.`
-      : 'You have 1 upcoming appointment.';
-  }
-  return `You have ${upcoming.length} upcoming appointments scheduled.`;
+  const next = upcoming[0];
+  const tag = relativeDayTag(next.slot_start, next.timezone).toLowerCase();
+  const time = formatTimeOnly(next.slot_start, next.timezone);
+  const when =
+    tag === 'today' || tag === 'tomorrow'
+      ? `${tag} at ${time}`
+      : `on ${formatCompactDateTime(next.slot_start, next.timezone)}`;
+  return `Your visit with ${next.doctor_name} is ${when}.`;
 }
 
 export async function renderPatientDashboard(container, publicConfig, user, activeView, callbacks) {
@@ -718,26 +866,22 @@ export async function renderPatientDashboard(container, publicConfig, user, acti
   const bookingContent = document.createElement('div');
   bookingContent.className = 'slide-in-right';
 
-  const filterBar = document.createElement('div');
-  filterBar.className = 'filter-bar';
-  const specInput = document.createElement('input');
-  specInput.type = 'search';
-  specInput.className = 'input';
-  specInput.placeholder = 'Filter by specialisation (e.g. Cardiology)';
-  specInput.setAttribute('aria-label', 'Filter doctors by specialisation');
+  const specPillsWrap = document.createElement('div');
+  specPillsWrap.className = 'spec-pills-row';
+  specPillsWrap.setAttribute('role', 'tablist');
+  specPillsWrap.setAttribute('aria-label', 'Filter doctors by speciality');
 
   const dateInput = document.createElement('input');
   dateInput.type = 'date';
-  dateInput.className = 'input';
+  dateInput.className = 'sr-only';
   dateInput.min = formatDateOnly(new Date());
   dateInput.value = selectedDate;
-  dateInput.setAttribute('aria-label', 'Appointment date');
+  dateInput.setAttribute('aria-label', 'Custom appointment date');
 
-  const filterBtn = document.createElement('button');
-  filterBtn.type = 'button';
-  filterBtn.className = 'btn btn-secondary';
-  filterBtn.textContent = 'Filter doctors';
-  filterBar.append(specInput, dateInput, filterBtn);
+  const dateStripWrap = document.createElement('div');
+  dateStripWrap.className = 'date-strip-row';
+  dateStripWrap.setAttribute('role', 'tablist');
+  dateStripWrap.setAttribute('aria-label', 'Choose appointment day');
 
   const doctorsGrid = document.createElement('div');
   doctorsGrid.className = 'doctor-grid-2x2';
@@ -812,7 +956,7 @@ export async function renderPatientDashboard(container, publicConfig, user, acti
   symActions.append(confirmBtn, releaseBtn);
   symptomsForm.append(chipTitle, chipRow, symLabel, symTextarea, symError, symActions);
 
-  bookingContent.append(filterBar, doctorsGrid, timesSection);
+  bookingContent.append(specPillsWrap, doctorsGrid, dateStripWrap, dateInput, timesSection);
   bookCard.append(
     bookTitle,
     bookSub,
@@ -877,18 +1021,22 @@ export async function renderPatientDashboard(container, publicConfig, user, acti
           showToast('Pick a new slot — your current visit stays safe until confirmed.', 'info');
         },
       }),
-      buildPastVisitCard(pastAppt, false),
-      buildWaitlistCard(waitlistCache, async (id) => {
-        try {
-          await apiFetch(`/patients/waitlist/${id}`, { method: 'DELETE' });
-          showToast('Removed from waitlist.', 'info');
-          await fetchPatientData();
-          renderRightCol();
-        } catch (err) {
-          showToast(err.message, 'error');
-        }
-      })
+      buildPastVisitCard(pastAppt, true)
     );
+    if (waitlistCache.length > 0) {
+      rightCol.appendChild(
+        buildWaitlistCard(waitlistCache, async (id) => {
+          try {
+            await apiFetch(`/patients/waitlist/${id}`, { method: 'DELETE' });
+            showToast('Removed from waitlist.', 'info');
+            await fetchPatientData();
+            renderRightCol();
+          } catch (err) {
+            showToast(err.message, 'error');
+          }
+        })
+      );
+    }
   }
 
   function setStep(step) {
@@ -985,6 +1133,96 @@ export async function renderPatientDashboard(container, publicConfig, user, acti
     holdTimer = setInterval(tick, 1000);
   }
 
+  function renderSpecPills() {
+    specPillsWrap.replaceChildren();
+    const specs = ['All', ...new Set(allDoctorsCache.map((d) => d.specialisation).filter(Boolean))];
+    specs.forEach((sp) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      const active = selectedSpec === sp;
+      btn.className = `spec-pill-btn ${active ? 'active' : ''}`;
+      btn.setAttribute('role', 'tab');
+      btn.setAttribute('aria-selected', String(active));
+      btn.textContent = sp === 'All' ? 'All specialities' : sp;
+      btn.addEventListener('click', () => {
+        if (selectedSpec === sp) return;
+        selectedSpec = sp;
+        doctorsCache =
+          sp === 'All'
+            ? [...allDoctorsCache]
+            : allDoctorsCache.filter((d) => d.specialisation === sp);
+        if (!selectedDoctor || !doctorsCache.some((d) => d.id === selectedDoctor.id)) {
+          selectedDoctor = doctorsCache[0] || null;
+        }
+        renderSpecPills();
+        renderDoctors();
+        loadSlots();
+      });
+      specPillsWrap.appendChild(btn);
+    });
+  }
+
+  function renderDateStrip() {
+    dateStripWrap.replaceChildren();
+    const entries = buildDayStripEntries();
+    let matchedStrip = false;
+    entries.forEach((entry) => {
+      const active = selectedDate === entry.dateStr;
+      if (active) matchedStrip = true;
+      const tile = document.createElement('button');
+      tile.type = 'button';
+      tile.className = `date-strip-tile ${active ? 'active' : ''}`;
+      tile.setAttribute('role', 'tab');
+      tile.setAttribute('aria-selected', String(active));
+      const top = document.createElement('span');
+      top.className = 'date-tile-top';
+      top.textContent = entry.topLabel;
+      const bot = document.createElement('strong');
+      bot.className = 'date-tile-bot';
+      bot.textContent = entry.bottomLabel;
+      tile.append(top, bot);
+      tile.addEventListener('click', () => {
+        if (selectedDate === entry.dateStr) return;
+        selectedDate = entry.dateStr;
+        dateInput.value = entry.dateStr;
+        pendingSlot = null;
+        renderDateStrip();
+        prefetchNextSlots();
+        loadSlots();
+      });
+      dateStripWrap.appendChild(tile);
+    });
+
+    const moreTile = document.createElement('button');
+    moreTile.type = 'button';
+    moreTile.className = `date-strip-tile date-strip-more ${!matchedStrip ? 'active' : ''}`;
+    moreTile.setAttribute('aria-label', 'Pick a custom date from calendar');
+    const mTop = document.createElement('span');
+    mTop.className = 'date-tile-top';
+    mTop.textContent = matchedStrip ? 'More' : 'Picked';
+    const mBot = document.createElement('strong');
+    mBot.className = 'date-tile-bot';
+    mBot.textContent = matchedStrip
+      ? 'Calendar'
+      : new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' }).format(
+          new Date(`${selectedDate}T12:00:00Z`)
+        );
+    moreTile.append(mTop, mBot);
+    moreTile.addEventListener('click', () => {
+      if (typeof dateInput.showPicker === 'function') {
+        try {
+          dateInput.showPicker();
+          return;
+        } catch {
+          // fallback below
+        }
+      }
+      dateInput.focus();
+      dateInput.click();
+    });
+    dateStripWrap.appendChild(moreTile);
+  }
+
   function renderDoctors() {
     doctorsGrid.replaceChildren();
     if (!doctorsCache.length) {
@@ -998,8 +1236,12 @@ export async function renderPatientDashboard(container, publicConfig, user, acti
       reset.className = 'btn btn-secondary btn-sm';
       reset.textContent = 'Show all doctors';
       reset.addEventListener('click', () => {
-        specInput.value = '';
-        loadDoctors();
+        selectedSpec = 'All';
+        doctorsCache = [...allDoctorsCache];
+        selectedDoctor = doctorsCache[0] || null;
+        renderSpecPills();
+        renderDoctors();
+        loadSlots();
       });
       empty.append(st, reset);
       doctorsGrid.appendChild(empty);
@@ -1036,20 +1278,24 @@ export async function renderPatientDashboard(container, publicConfig, user, acti
       hours.textContent = `${doc.working_hours?.start || '09:00'}–${doc.working_hours?.end || '17:00'}${brk}`;
       info.append(name, spec, hours);
 
-      const nextAvail = nextSlotByDoctor.get(doc.id);
-      if (nextAvail) {
-        const chip = document.createElement('span');
-        chip.className = 'next-slot-chip';
-        chip.textContent = `Next: ${nextAvail.local_time} →`;
-        info.appendChild(chip);
-      }
-
       left.append(avatar, info);
 
+      const rightStack = document.createElement('div');
+      rightStack.className = 'doc-card-right';
       const radio = document.createElement('span');
       radio.className = 'radio-dot';
       radio.setAttribute('aria-hidden', 'true');
-      card.append(left, radio);
+      rightStack.appendChild(radio);
+
+      const nextAvail = nextSlotByDoctor.get(doc.id);
+      if (nextAvail) {
+        const nextLbl = document.createElement('span');
+        nextLbl.className = 'next-slot-link';
+        nextLbl.textContent = `Next ${nextAvail.local_time}`;
+        rightStack.appendChild(nextLbl);
+      }
+
+      card.append(left, rightStack);
       card.addEventListener('click', () => {
         selectedDoctor = doc;
         pendingSlot = nextSlotByDoctor.get(doc.id) || null;
@@ -1064,18 +1310,18 @@ export async function renderPatientDashboard(container, publicConfig, user, acti
     timesSection.replaceChildren();
     if (!selectedDoctor) return;
 
+    const availableOnes = currentSlots.filter((s) => s.available);
     const header = document.createElement('div');
     header.className = 'times-header';
     const h3 = document.createElement('h3');
-    h3.textContent = `Available times · ${formatDayLabel(selectedDate, selectedDoctor.timezone)}`;
+    h3.textContent = `${availableOnes.length} times open · ${formatDayLabel(selectedDate, selectedDoctor.timezone)}`;
     const docRight = document.createElement('span');
     docRight.className = 'meta-line';
-    docRight.textContent = selectedDoctor.name;
+    docRight.textContent = `${selectedDoctor.name} · times in ${formatTimezoneShort(selectedDoctor.timezone)}`;
     header.append(h3, docRight);
     timesSection.appendChild(header);
 
-    const availableOnes = currentSlots.filter((s) => s.available);
-    if (!availableOnes.length) {
+    if (!availableOnes.length && !currentSlots.length) {
       const empty = document.createElement('div');
       empty.className = 'empty-state';
       const st = document.createElement('strong');
@@ -1109,39 +1355,79 @@ export async function renderPatientDashboard(container, publicConfig, user, acti
       return;
     }
 
-    const slotGrid = document.createElement('div');
-    slotGrid.className = 'slot-grid';
-    for (const s of currentSlots) {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = `slot-btn ${pendingSlot?.slot_start === s.slot_start ? 'selected' : ''}`;
-      btn.disabled = !s.available;
-      btn.textContent = s.local_time;
-      btn.title = s.available
-        ? `${s.local_time} (${s.timezone})`
-        : `${s.local_time} unavailable: ${s.reason || 'Already held or outside working hours'}`;
-      btn.addEventListener('click', () => {
-        pendingSlot = s;
-        renderSlots();
-      });
-      slotGrid.appendChild(btn);
-    }
-    timesSection.appendChild(slotGrid);
+    const ownVisitStarts = new Set(
+      appointmentsCache
+        .filter(
+          (a) =>
+            a.doctor_id === selectedDoctor.id && (a.status === 'confirmed' || a.status === 'held')
+        )
+        .map((a) => new Date(a.slot_start).getTime())
+    );
+
+    const morningSlots = currentSlots.filter((s) => s.local_time < '12:00');
+    const afternoonSlots = currentSlots.filter((s) => s.local_time >= '12:00');
+
+    const appendGroup = (groupTitle, items) => {
+      if (!items.length) return;
+      const group = document.createElement('div');
+      group.className = 'slot-group';
+      const lbl = document.createElement('span');
+      lbl.className = 'slot-group-label';
+      lbl.textContent = groupTitle;
+      const slotGrid = document.createElement('div');
+      slotGrid.className = 'slot-grid slots-animate';
+
+      for (const s of items) {
+        const isOwn = ownVisitStarts.has(new Date(s.slot_start).getTime());
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `slot-btn ${pendingSlot?.slot_start === s.slot_start ? 'selected' : ''} ${isOwn ? 'own-visit' : ''}`;
+        btn.disabled = !s.available && !isOwn;
+        if (isOwn) {
+          const tSpan = document.createElement('span');
+          tSpan.textContent = s.local_time;
+          const ownTag = document.createElement('span');
+          ownTag.className = 'slot-own-tag';
+          ownTag.textContent = 'Your visit';
+          btn.append(tSpan, ownTag);
+          btn.title = `You already have an appointment booked at ${s.local_time}`;
+          btn.addEventListener('click', () => {
+            showToast(`You already have a visit scheduled at ${s.local_time}.`, 'info');
+          });
+        } else {
+          btn.textContent = s.local_time;
+          btn.title = s.available
+            ? `${s.local_time} (${s.timezone})`
+            : `${s.local_time} unavailable: ${s.reason || 'Already held or outside working hours'}`;
+          btn.addEventListener('click', () => {
+            pendingSlot = s;
+            renderSlots();
+          });
+        }
+        slotGrid.appendChild(btn);
+      }
+      group.append(lbl, slotGrid);
+      timesSection.appendChild(group);
+    };
+
+    appendGroup('Morning', morningSlots);
+    appendGroup('Afternoon & evening', afternoonSlots);
 
     if (!activeHold) {
       const footer = document.createElement('div');
       footer.className = 'booking-footer';
-      const selText = document.createElement('span');
-      selText.className = 'meta-line';
-      if (pendingSlot) {
-        selText.append(document.createTextNode('Selected: '));
-        const strong = document.createElement('strong');
-        strong.style.color = 'var(--text)';
-        strong.textContent = `${pendingSlot.local_time} with ${shortDoctorSurname(selectedDoctor.name)}`;
-        selText.appendChild(strong);
-      } else {
-        selText.textContent = 'Select a time slot to continue.';
-      }
+      const selWrap = document.createElement('div');
+      selWrap.className = 'booking-selected-summary';
+      const selEye = document.createElement('span');
+      selEye.className = 'booking-selected-eyebrow';
+      selEye.textContent = 'Selected';
+      const selVal = document.createElement('strong');
+      selVal.className = 'booking-selected-val';
+      selVal.textContent = pendingSlot
+        ? `${formatDayLabel(selectedDate, selectedDoctor.timezone)} · ${pendingSlot.local_time} with ${shortDoctorSurname(selectedDoctor.name)}`
+        : 'Pick an available time slot above';
+      selWrap.append(selEye, selVal);
+
       const contBtn = document.createElement('button');
       contBtn.type = 'button';
       contBtn.className = 'btn btn-primary';
@@ -1168,7 +1454,7 @@ export async function renderPatientDashboard(container, publicConfig, user, acti
           setButtonLoading(contBtn, false);
         }
       });
-      footer.append(selText, contBtn);
+      footer.append(selWrap, contBtn);
       timesSection.appendChild(footer);
     }
   }
@@ -1194,14 +1480,17 @@ export async function renderPatientDashboard(container, publicConfig, user, acti
   async function loadDoctors() {
     doctorsGrid.replaceChildren(createSkeletonList(2));
     try {
-      const q = specInput.value.trim();
-      const data = await apiFetch(
-        `/patients/doctors${q ? `?specialisation=${encodeURIComponent(q)}` : ''}`
-      );
-      doctorsCache = data.doctors || [];
+      const data = await apiFetch('/patients/doctors');
+      allDoctorsCache = data.doctors || [];
+      doctorsCache =
+        selectedSpec === 'All'
+          ? [...allDoctorsCache]
+          : allDoctorsCache.filter((d) => d.specialisation === selectedSpec);
       if (!selectedDoctor || !doctorsCache.some((d) => d.id === selectedDoctor.id)) {
         selectedDoctor = doctorsCache[0] || null;
       }
+      renderSpecPills();
+      renderDateStrip();
       renderDoctors();
       await Promise.all([prefetchNextSlots(), loadSlots()]);
     } catch (err) {
@@ -1308,9 +1597,10 @@ export async function renderPatientDashboard(container, publicConfig, user, acti
     }
   });
 
-  filterBtn.addEventListener('click', loadDoctors);
   dateInput.addEventListener('change', () => {
+    selectedDate = dateInput.value;
     pendingSlot = null;
+    renderDateStrip();
     prefetchNextSlots();
     loadSlots();
   });

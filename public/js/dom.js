@@ -414,10 +414,31 @@ export function initThemeToggle(btnId = 'themeToggleBtn') {
   const btn = document.getElementById(btnId);
   if (btn) {
     const labelEl = btn.querySelector('[data-theme-label]');
+    const iconSvg = btn.querySelector('svg');
     const syncLabel = () => {
       const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
       if (labelEl) {
-        labelEl.textContent = isDark ? 'Light' : 'Dark';
+        labelEl.textContent = isDark ? 'Light mode' : 'Dark mode';
+        if (iconSvg) {
+          iconSvg.replaceChildren();
+          const ns = 'http://www.w3.org/2000/svg';
+          if (isDark) {
+            const c = document.createElementNS(ns, 'circle');
+            c.setAttribute('cx', '12');
+            c.setAttribute('cy', '12');
+            c.setAttribute('r', '4');
+            const p = document.createElementNS(ns, 'path');
+            p.setAttribute(
+              'd',
+              'M12 2v2M12 20v2m-7.07-17.07 1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41'
+            );
+            iconSvg.append(c, p);
+          } else {
+            const p = document.createElementNS(ns, 'path');
+            p.setAttribute('d', 'M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z');
+            iconSvg.appendChild(p);
+          }
+        }
       } else {
         btn.textContent = isDark ? 'Light mode' : 'Dark mode';
       }
