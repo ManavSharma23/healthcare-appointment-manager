@@ -257,27 +257,21 @@ export async function renderSuperAdminDashboard(container, publicConfig, callbac
     elevatedExpiresAt = Date.now() + 900_000;
   }
 
-  // Compact Elevated Session Pill Bar inside top header + Emergency Kill-Switches below
-  const elevatedBar = document.createElement('div');
-  elevatedBar.className = 'elevated-bar elevated-bar-compact';
-  const eStatusWrap = document.createElement('div');
-  eStatusWrap.className = 'sa-elevated-status';
+  // Unlocked state: remove subtitle from header so Super Admin aligns with header session controls
+  sub.remove();
+
+  // Compact light Elevated Session Controls right in the header
+  const ePill = document.createElement('span');
+  ePill.className = 'sa-session-pill';
   const eDot = document.createElement('span');
   eDot.className = 'sa-elevated-dot';
   eDot.setAttribute('aria-hidden', 'true');
-  const eLeft = document.createElement('div');
-  const eTitle = document.createElement('strong');
-  eTitle.textContent = 'Elevated session active';
   const eTimer = document.createElement('span');
-  eTimer.className = 'meta-line';
-  eLeft.append(eTitle, eTimer);
-  eStatusWrap.append(eDot, eLeft);
+  ePill.append(eDot, eTimer);
 
-  const eActions = document.createElement('div');
-  eActions.className = 'btn-group';
   const bundleBtn = Object.assign(document.createElement('button'), {
     type: 'button',
-    className: 'btn btn-ghost-dark btn-sm',
+    className: 'btn btn-secondary btn-sm',
     textContent: 'Export compliance JSON',
   });
   bundleBtn.addEventListener('click', () =>
@@ -287,7 +281,7 @@ export async function renderSuperAdminDashboard(container, publicConfig, callbac
   );
   const lockBtn = Object.assign(document.createElement('button'), {
     type: 'button',
-    className: 'btn btn-white btn-sm',
+    className: 'btn btn-primary btn-sm',
     textContent: 'Lock session',
   });
   lockBtn.addEventListener('click', () => {
@@ -295,9 +289,7 @@ export async function renderSuperAdminDashboard(container, publicConfig, callbac
     setSuperAdminToken(null);
     renderSuperAdminDashboard(container, publicConfig, callbacks);
   });
-  eActions.append(bundleBtn, lockBtn);
-  elevatedBar.append(eStatusWrap, eActions);
-  hRight.appendChild(elevatedBar);
+  hRight.append(ePill, bundleBtn, lockBtn);
 
   const tickElevated = () => {
     const ms = elevatedExpiresAt - Date.now();
@@ -309,14 +301,14 @@ export async function renderSuperAdminDashboard(container, publicConfig, callbac
       return;
     }
     const sec = Math.ceil(ms / 1000);
-    eTimer.textContent = `expires in ${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+    eTimer.textContent = `Elevated session · ${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')} left`;
   };
   tickElevated();
   countdownTimer = setInterval(tickElevated, 1000);
 
-  // 3 Separate Prominent Section Cards first, followed by unified 6-metric health strip
+  // Clean horizontal underline tabs + 6-metric strip
   const subBar = document.createElement('div');
-  subBar.className = 'sa-subtabs-grid';
+  subBar.className = 'sa-underline-tabs';
   subBar.setAttribute('role', 'tablist');
   subBar.setAttribute('aria-label', 'Super Admin sections');
 
@@ -327,53 +319,10 @@ export async function renderSuperAdminDashboard(container, publicConfig, callbac
   subContent.className = 'stack-md sa-subtab-panel';
   subContent.setAttribute('role', 'tabpanel');
 
-  const makeTabSvg = (kind) => {
-    const ns = 'http://www.w3.org/2000/svg';
-    const svg = document.createElementNS(ns, 'svg');
-    svg.setAttribute('viewBox', '0 0 24 24');
-    svg.setAttribute('width', '19');
-    svg.setAttribute('height', '19');
-    svg.setAttribute('fill', 'none');
-    svg.setAttribute('stroke', 'currentColor');
-    svg.setAttribute('stroke-width', '1.9');
-    svg.setAttribute('stroke-linecap', 'round');
-    svg.setAttribute('stroke-linejoin', 'round');
-    svg.setAttribute('aria-hidden', 'true');
-    if (kind === 'ops') {
-      const arc = document.createElementNS(ns, 'path');
-      arc.setAttribute('d', 'M18.36 6.64a9 9 0 1 1-12.73 0');
-      const stem = document.createElementNS(ns, 'line');
-      stem.setAttribute('x1', '12');
-      stem.setAttribute('y1', '2');
-      stem.setAttribute('x2', '12');
-      stem.setAttribute('y2', '12');
-      svg.append(arc, stem);
-    } else if (kind === 'users') {
-      const p1 = document.createElementNS(ns, 'path');
-      p1.setAttribute('d', 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2');
-      const c1 = document.createElementNS(ns, 'circle');
-      c1.setAttribute('cx', '9');
-      c1.setAttribute('cy', '7');
-      c1.setAttribute('r', '4');
-      const p2 = document.createElementNS(ns, 'path');
-      p2.setAttribute('d', 'M22 21v-2a4 4 0 0 0-3-3.87');
-      const p3 = document.createElementNS(ns, 'path');
-      p3.setAttribute('d', 'M16 3.13a4 4 0 0 1 0 7.75');
-      svg.append(p1, c1, p2, p3);
-    } else {
-      const shield = document.createElementNS(ns, 'path');
-      shield.setAttribute('d', 'M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z');
-      const check = document.createElementNS(ns, 'polyline');
-      check.setAttribute('points', '9 12 11.2 14.2 15.5 10');
-      svg.append(shield, check);
-    }
-    return svg;
-  };
-
   const subTabs = [
-    ['ops', 'Operations & Kill-Switches', 'System controls and outbox', '1'],
-    ['users', 'Users, Privacy & Sessions', 'Accounts, data requests, sign-ins', '2'],
-    ['security', 'Security & Audit Trail', 'Alerts and activity log', '3'],
+    ['ops', 'Operations & Kill-Switches'],
+    ['users', 'Users, Privacy & Sessions'],
+    ['security', 'Security & Audit Trail'],
   ];
 
   let prevTabIdx = Math.max(
@@ -382,30 +331,15 @@ export async function renderSuperAdminDashboard(container, publicConfig, callbac
   );
 
   const tabBtns = [];
-  subTabs.forEach(([id, label, desc], idx) => {
+  subTabs.forEach(([id, label], idx) => {
     const b = document.createElement('button');
     b.type = 'button';
     const isSelected = activeSubTab === id;
-    b.className = `sa-subtab-card ${isSelected ? 'active' : ''}`;
+    b.className = `sa-underline-tab ${isSelected ? 'active' : ''}`;
     b.setAttribute('role', 'tab');
     b.setAttribute('aria-selected', String(isSelected));
     b.dataset.subtab = id;
-
-    const iconWrap = document.createElement('span');
-    iconWrap.className = 'sa-subtab-icon';
-    iconWrap.appendChild(makeTabSvg(id));
-
-    const copy = document.createElement('div');
-    copy.className = 'sa-subtab-copy';
-    const titleEl = document.createElement('strong');
-    titleEl.className = 'sa-subtab-title';
-    titleEl.textContent = label;
-    const descEl = document.createElement('span');
-    descEl.className = 'sa-subtab-desc';
-    descEl.textContent = desc;
-    copy.append(titleEl, descEl);
-
-    b.append(iconWrap, copy);
+    b.textContent = label;
 
     b.addEventListener('click', () => {
       if (activeSubTab === id) return;
@@ -488,17 +422,39 @@ export async function renderSuperAdminDashboard(container, publicConfig, callbac
     const rightCol = document.createElement('div');
     rightCol.className = 'stack-md';
 
-    // 1. Live Appointments & Holds Override Table
+    // 1. Appointments and holds Override Table
+    const tz = publicConfig?.clinicTimezone || 'Asia/Kolkata';
+    const tzShort = tz === 'Asia/Kolkata' ? 'IST' : tz;
+    const fmtSaSlot = (iso) => {
+      try {
+        const dt = new Date(iso);
+        const d = new Intl.DateTimeFormat('en-GB', {
+          day: 'numeric',
+          month: 'short',
+          timeZone: tz,
+        }).format(dt);
+        const t = new Intl.DateTimeFormat('en-GB', {
+          hour: '2-digit',
+          minute: '2-digit',
+          hour12: false,
+          timeZone: tz,
+        }).format(dt);
+        return `${d}, ${t}`;
+      } catch {
+        return formatLocalDateTime(iso);
+      }
+    };
+
     const liveCard = document.createElement('section');
     liveCard.className = 'card stack-sm';
     const liveHead = document.createElement('div');
     liveHead.className = 'list-card-top';
     liveHead.append(
       Object.assign(document.createElement('h2'), {
-        textContent: 'Live appointments & active holds override',
+        textContent: 'Appointments and holds',
       }),
       Object.assign(document.createElement('span'), {
-        className: 'badge badge-amber',
+        className: 'meta-line',
         textContent: `${liveRes.appointments.length} active`,
       })
     );
@@ -516,7 +472,7 @@ export async function renderSuperAdminDashboard(container, publicConfig, callbac
       tbl.className = 'dense-table';
       const th = document.createElement('thead');
       const hr = document.createElement('tr');
-      ['Patient', 'Doctor', 'Slot', 'Status', 'Override'].forEach((t) => {
+      ['Patient', 'Doctor', `Slot (${tzShort})`, 'Status', 'Override'].forEach((t) => {
         hr.appendChild(Object.assign(document.createElement('th'), { textContent: t }));
       });
       th.appendChild(hr);
@@ -525,21 +481,27 @@ export async function renderSuperAdminDashboard(container, publicConfig, callbac
       liveRes.appointments.forEach((a) => {
         const tr = document.createElement('tr');
         const tdP = document.createElement('td');
-        tdP.textContent = a.patientName;
+        tdP.appendChild(
+          Object.assign(document.createElement('strong'), { textContent: a.patientName })
+        );
         const tdD = document.createElement('td');
         tdD.textContent = a.doctorName;
         const tdS = document.createElement('td');
         tdS.className = 'mono-cell';
-        tdS.textContent = formatLocalDateTime(a.slot_start);
+        tdS.textContent = fmtSaSlot(a.slot_start);
         const tdSt = document.createElement('td');
         const sb = document.createElement('span');
-        sb.className = `badge status-${a.status}`;
-        sb.textContent = a.status.toUpperCase();
+        sb.className = `roster-status-inline ${a.status === 'confirmed' ? 'dot-active' : 'dot-warn'}`;
+        const dot = document.createElement('span');
+        dot.className = 'status-dot-inline';
+        dot.setAttribute('aria-hidden', 'true');
+        const stLbl = a.status.charAt(0).toUpperCase() + String(a.status).slice(1).toLowerCase();
+        sb.append(dot, document.createTextNode(stLbl));
         tdSt.appendChild(sb);
         const tdAct = document.createElement('td');
         const fcBtn = Object.assign(document.createElement('button'), {
           type: 'button',
-          className: 'btn btn-danger-outline btn-sm',
+          className: 'roster-action-link danger',
           textContent: 'Force cancel',
         });
         fcBtn.addEventListener('click', async () => {
@@ -572,9 +534,7 @@ export async function renderSuperAdminDashboard(container, publicConfig, callbac
     obCard.className = 'card stack-sm';
     const obHead = document.createElement('div');
     obHead.className = 'list-card-top';
-    obHead.append(
-      Object.assign(document.createElement('h2'), { textContent: 'Transactional outbox queue' })
-    );
+    obHead.append(Object.assign(document.createElement('h2'), { textContent: 'Outbox queue' }));
     const retryAllBtn = Object.assign(document.createElement('button'), {
       type: 'button',
       className: 'btn btn-secondary btn-sm',
@@ -606,11 +566,15 @@ export async function renderSuperAdminDashboard(container, publicConfig, callbac
         })
       );
     } else {
+      const hasActionable = outboxRes.events.slice(0, 12).some((e) => e.status !== 'processed');
       const tbl = document.createElement('table');
       tbl.className = 'dense-table';
       const th = document.createElement('thead');
       const hr = document.createElement('tr');
-      ['Event', 'Status', 'Attempts', 'Error', 'Action'].forEach((t) => {
+      const cols = hasActionable
+        ? ['Event', 'Status', 'Attempts', 'Error', 'Action']
+        : ['Event', 'Status', 'Attempts', 'Error'];
+      cols.forEach((t) => {
         hr.appendChild(Object.assign(document.createElement('th'), { textContent: t }));
       });
       th.appendChild(hr);
@@ -618,16 +582,18 @@ export async function renderSuperAdminDashboard(container, publicConfig, callbac
       const tb = document.createElement('tbody');
       outboxRes.events.slice(0, 12).forEach((ev) => {
         const tr = document.createElement('tr');
-        const tdE = Object.create
-          ? Object.assign(document.createElement('td'), {
-              className: 'mono-cell',
-              textContent: ev.type,
-            })
-          : null;
+        const tdE = Object.assign(document.createElement('td'), {
+          className: 'mono-cell',
+          textContent: ev.type,
+        });
         const tdS = document.createElement('td');
         const sb = document.createElement('span');
-        sb.className = `action-tag ${ev.status === 'processed' ? 'ok' : ev.status === 'dead' || ev.status === 'failed' ? 'danger' : 'warn'}`;
-        sb.textContent = ev.status.toUpperCase();
+        sb.className = `roster-status-inline ${ev.status === 'processed' ? 'dot-active' : ev.status === 'dead' || ev.status === 'failed' ? 'dot-danger' : 'dot-warn'}`;
+        const dot = document.createElement('span');
+        dot.className = 'status-dot-inline';
+        dot.setAttribute('aria-hidden', 'true');
+        const evLbl = ev.status.charAt(0).toUpperCase() + String(ev.status).slice(1).toLowerCase();
+        sb.append(dot, document.createTextNode(evLbl));
         tdS.appendChild(sb);
         const tdA = Object.assign(document.createElement('td'), {
           className: 'mono-cell',
@@ -635,28 +601,31 @@ export async function renderSuperAdminDashboard(container, publicConfig, callbac
         });
         const tdErr = Object.assign(document.createElement('td'), {
           className: 'meta-line',
-          textContent: ev.last_error ? ev.last_error.slice(0, 48) : '—',
+          textContent: ev.last_error ? ev.last_error.slice(0, 48) : 'None',
         });
-        const tdAct = document.createElement('td');
-        if (ev.status !== 'processed') {
-          const rq = Object.assign(document.createElement('button'), {
-            type: 'button',
-            className: 'btn btn-secondary btn-sm',
-            textContent: 'Requeue',
-          });
-          rq.addEventListener('click', async () => {
-            await apiFetch(`/superadmin/outbox/${ev.id}/requeue`, {
-              method: 'POST',
-              useSuperAdmin: true,
+        tr.append(tdE, tdS, tdA, tdErr);
+        if (hasActionable) {
+          const tdAct = document.createElement('td');
+          if (ev.status !== 'processed') {
+            const rq = Object.assign(document.createElement('button'), {
+              type: 'button',
+              className: 'roster-action-link',
+              textContent: 'Requeue',
             });
-            showToast('Outbox event requeued.', 'success');
-            renderOpsTab();
-          });
-          tdAct.appendChild(rq);
-        } else {
-          tdAct.textContent = '—';
+            rq.addEventListener('click', async () => {
+              await apiFetch(`/superadmin/outbox/${ev.id}/requeue`, {
+                method: 'POST',
+                useSuperAdmin: true,
+              });
+              showToast('Outbox event requeued.', 'success');
+              renderOpsTab();
+            });
+            tdAct.appendChild(rq);
+          } else {
+            tdAct.textContent = '—';
+          }
+          tr.appendChild(tdAct);
         }
-        tr.append(tdE, tdS, tdA, tdErr, tdAct);
         tb.appendChild(tr);
       });
       tbl.appendChild(tb);
@@ -664,11 +633,11 @@ export async function renderSuperAdminDashboard(container, publicConfig, callbac
     }
     obCard.append(obHead, obWrap);
 
-    // 3. System Config
+    // 3. System Settings
     const cfgCard = document.createElement('section');
     cfgCard.className = 'card stack-sm';
     cfgCard.appendChild(
-      Object.assign(document.createElement('h2'), { textContent: 'System configuration' })
+      Object.assign(document.createElement('h2'), { textContent: 'System settings' })
     );
     const cfgForm = document.createElement('form');
     cfgForm.className = 'stack-sm';
@@ -677,10 +646,10 @@ export async function renderSuperAdminDashboard(container, publicConfig, callbac
     const pGrid = document.createElement('div');
     pGrid.className = 'provision-grid';
     const fields = [
-      ['hold_ttl_minutes', 'Hold TTL (min)'],
-      ['min_lead_minutes', 'Min booking lead (min)'],
+      ['hold_ttl_minutes', 'Hold duration (min)'],
+      ['min_lead_minutes', 'Minimum booking notice (min)'],
       ['cancellation_cutoff_minutes', 'Cancellation cutoff (min)'],
-      ['max_active_holds_per_patient', 'Max holds / patient'],
+      ['max_active_holds_per_patient', 'Max holds per patient'],
       ['waitlist_claim_minutes', 'Waitlist claim window (min)'],
       ['max_retry_attempts', 'Max email retries'],
     ];
@@ -701,12 +670,19 @@ export async function renderSuperAdminDashboard(container, publicConfig, callbac
       );
       pGrid.appendChild(wrap);
     });
+    const annWrap = document.createElement('label');
+    annWrap.className = 'stack-xs';
+    const annLbl = Object.assign(document.createElement('span'), {
+      className: 'rx-col-label',
+      textContent: 'Clinic-wide announcement (optional)',
+    });
     const annIn = Object.assign(document.createElement('input'), {
       className: 'input',
       name: 'announcement_text',
-      placeholder: 'Clinic-wide announcement banner (optional)',
+      placeholder: 'Write a banner message',
       value: config.announcement_text || '',
     });
+    annWrap.append(annLbl, annIn);
     const maintCb = Object.assign(document.createElement('input'), {
       type: 'checkbox',
       name: 'system_maintenance_mode',
@@ -723,7 +699,7 @@ export async function renderSuperAdminDashboard(container, publicConfig, callbac
     const foot = document.createElement('div');
     foot.className = 'list-card-top';
     foot.append(maintWrap, saveBtn);
-    cfgForm.append(pGrid, annIn, foot);
+    cfgForm.append(pGrid, annWrap, foot);
     cfgForm.onsubmit = async (e) => {
       e.preventDefault();
       const nextCfg = {};
@@ -758,13 +734,14 @@ export async function renderSuperAdminDashboard(container, publicConfig, callbac
 
     leftCol.append(liveCard, obCard, cfgCard);
 
-    // RIGHT: Emergency Kill-Switches & Maintenance
+    // RIGHT: Emergency controls & Database
     const killCard = document.createElement('section');
-    killCard.className = 'alert-amber-card';
+    killCard.className = 'card emergency-red-card stack-xs';
     killCard.append(
-      Object.assign(document.createElement('h3'), { textContent: 'Emergency kill-switches' }),
+      Object.assign(document.createElement('h3'), { textContent: 'Emergency controls' }),
       Object.assign(document.createElement('p'), {
-        textContent: 'Immediate platform-wide controls unavailable to standard Admins.',
+        className: 'muted',
+        textContent: 'These affect every user at once.',
       })
     );
     const toggleMaintBtn = Object.assign(document.createElement('button'), {
@@ -772,9 +749,7 @@ export async function renderSuperAdminDashboard(container, publicConfig, callbac
       className: config.system_maintenance_mode
         ? 'btn btn-primary btn-block'
         : 'btn btn-danger-outline btn-block',
-      textContent: config.system_maintenance_mode
-        ? 'Resume bookings (exit maintenance)'
-        : 'Pause all bookings (Maintenance Mode)',
+      textContent: config.system_maintenance_mode ? 'Resume bookings' : 'Pause all bookings',
     });
     toggleMaintBtn.addEventListener('click', async () => {
       const nextMode = !config.system_maintenance_mode;
@@ -793,13 +768,13 @@ export async function renderSuperAdminDashboard(container, publicConfig, callbac
     const revokeAllBtn = Object.assign(document.createElement('button'), {
       type: 'button',
       className: 'btn btn-danger-outline btn-block',
-      textContent: 'Revoke ALL user sessions',
+      textContent: 'Sign out all users',
     });
     revokeAllBtn.addEventListener('click', async () => {
       const ok = await showConfirmDialog({
         title: 'Revoke all active sessions?',
         message: 'Every other user will be forced to re-authenticate on their next token refresh.',
-        confirmLabel: 'Revoke all',
+        confirmLabel: 'Sign out all users',
         danger: true,
       });
       if (!ok) return;
@@ -813,13 +788,11 @@ export async function renderSuperAdminDashboard(container, publicConfig, callbac
 
     const maintCard = document.createElement('section');
     maintCard.className = 'card stack-xs';
-    maintCard.appendChild(
-      Object.assign(document.createElement('h3'), { textContent: 'Database maintenance' })
-    );
+    maintCard.appendChild(Object.assign(document.createElement('h3'), { textContent: 'Database' }));
     const cleanupBtn = Object.assign(document.createElement('button'), {
       type: 'button',
       className: 'btn btn-secondary btn-block',
-      textContent: 'Cleanup expired holds',
+      textContent: 'Clean up expired holds',
     });
     cleanupBtn.addEventListener('click', async () => {
       const res = await apiFetch('/superadmin/cleanup-expired-holds', {
@@ -835,7 +808,7 @@ export async function renderSuperAdminDashboard(container, publicConfig, callbac
       const resetBtn = Object.assign(document.createElement('button'), {
         type: 'button',
         className: 'btn btn-danger-outline btn-block',
-        textContent: 'Reset demo data to baseline',
+        textContent: 'Reset demo data',
       });
       resetBtn.addEventListener('click', async () => {
         const res = await apiFetch('/superadmin/demo-reset', {
