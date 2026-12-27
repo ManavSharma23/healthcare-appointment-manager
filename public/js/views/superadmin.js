@@ -12,7 +12,6 @@ import {
 let elevatedExpiresAt = 0;
 let countdownTimer = null;
 let activeSubTab = 'ops'; // ops | users | security
-let demoAutoUnlockSuppressed = false;
 
 function stopCountdown() {
   if (countdownTimer) {
@@ -121,88 +120,79 @@ export async function renderSuperAdminDashboard(container, publicConfig, callbac
   container.replaceChildren();
 
   const header = document.createElement('header');
-  header.className = 'greeting-row';
+  header.className = 'greeting-row greeting-row-clean';
   const hLeft = document.createElement('div');
   const h1 = document.createElement('h1');
   h1.className = 'greeting-title';
   h1.textContent = 'Super Admin';
   const sub = document.createElement('p');
   sub.className = 'greeting-sub';
-  sub.textContent = 'Kill-switches, privacy governance, outbox & compliance.';
+  sub.textContent = 'Kill-switches, user and GDPR controls, outbox inspector and compliance.';
   hLeft.append(h1, sub);
   const hRight = document.createElement('div');
   hRight.className = 'sa-header-right';
-  const searchPill = Object.assign(document.createElement('button'), {
-    type: 'button',
-    className: 'search-pill-btn',
-    textContent: 'Search · Ctrl K',
-  });
-  searchPill.addEventListener('click', () => callbacks?.onOpenSearch?.());
-  hRight.appendChild(searchPill);
   header.append(hLeft, hRight);
   container.appendChild(header);
 
-  if (!getAuthState().hasSuperAdminToken && publicConfig?.demoMode && !demoAutoUnlockSuppressed) {
-    try {
-      const res = await apiFetch('/superadmin/demo-unlock', { method: 'POST' });
-      setSuperAdminToken(res.superAdminToken);
-      elevatedExpiresAt = Date.now() + (res.expiresInSeconds || 900) * 1000;
-    } catch {
-      // Fall back to explicit unlock gate if auto-unlock fails
-    }
-  }
-
   if (!getAuthState().hasSuperAdminToken) {
+    const unlockWrap = document.createElement('div');
+    unlockWrap.className = 'sa-unlock-wrap';
+
     const unlockCard = document.createElement('section');
-    unlockCard.className = 'card stack-sm narrow-card';
+    unlockCard.className = 'card sa-unlock-card stack-sm';
+
+    const lockIcon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    lockIcon.setAttribute('width', '26');
+    lockIcon.setAttribute('height', '26');
+    lockIcon.setAttribute('viewBox', '0 0 24 24');
+    lockIcon.setAttribute('fill', 'none');
+    lockIcon.setAttribute('stroke', 'currentColor');
+    lockIcon.setAttribute('stroke-width', '1.8');
+    lockIcon.setAttribute('stroke-linecap', 'round');
+    lockIcon.setAttribute('stroke-linejoin', 'round');
+    lockIcon.setAttribute('class', 'sa-unlock-icon');
+    lockIcon.setAttribute('aria-hidden', 'true');
+    const rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+    rect.setAttribute('x', '3');
+    rect.setAttribute('y', '11');
+    rect.setAttribute('width', '18');
+    rect.setAttribute('height', '11');
+    rect.setAttribute('rx', '2');
+    rect.setAttribute('ry', '2');
+    const arch = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    arch.setAttribute('d', 'M7 11V7a5 5 0 0 1 10 0v4');
+    lockIcon.append(rect, arch);
+
     const h2 = document.createElement('h2');
-    h2.textContent = 'Unlock Super Admin Session';
+    h2.textContent = 'Unlock Super Admin';
     const p = document.createElement('p');
     p.className = 'muted';
-    p.textContent = publicConfig?.demoMode
-      ? 'Elevated scope required for kill-switches, GDPR anonymization, session revocation, and system config.'
-      : 'Enter SUPERADMIN_ACCESS_KEY to receive a short-lived (15 min) signed JWT stored in memory only.';
-    unlockCard.append(h2, p);
-
-    if (publicConfig?.demoMode) {
-      const demoBtn = Object.assign(document.createElement('button'), {
-        type: 'button',
-        className: 'btn btn-primary',
-        textContent: '1-Click Demo Unlock',
-      });
-      demoBtn.addEventListener('click', async () => {
-        setButtonLoading(demoBtn, true, 'Unlocking...');
-        try {
-          const res = await apiFetch('/superadmin/demo-unlock', { method: 'POST' });
-          demoAutoUnlockSuppressed = false;
-          setSuperAdminToken(res.superAdminToken);
-          elevatedExpiresAt = Date.now() + (res.expiresInSeconds || 900) * 1000;
-          showToast(res.message, 'success');
-          renderSuperAdminDashboard(container, publicConfig, callbacks);
-        } catch (err) {
-          showToast(err.message, 'error');
-        } finally {
-          setButtonLoading(demoBtn, false);
-        }
-      });
-      unlockCard.appendChild(demoBtn);
-    }
+    p.textContent =
+      'You need elevated access for kill-switches, GDPR anonymisation, ending sessions and system settings.';
+    unlockCard.append(lockIcon, h2, p);
 
     const form = document.createElement('form');
     form.className = 'stack-sm';
+    const lbl = document.createElement('label');
+    lbl.className = 'stack-xs';
+    const lblSpan = document.createElement('span');
+    lblSpan.className = 'rx-col-label';
+    lblSpan.textContent = 'Access key';
     const input = Object.assign(document.createElement('input'), {
       type: 'password',
       className: 'input',
-      placeholder: 'Super Admin access key',
+      placeholder: 'Enter your Super Admin key',
       required: true,
       autocomplete: 'off',
     });
+    lbl.append(lblSpan, input);
+
     const btn = Object.assign(document.createElement('button'), {
       type: 'submit',
-      className: publicConfig?.demoMode ? 'btn btn-secondary' : 'btn btn-primary',
-      textContent: 'Verify with key',
+      className: 'btn btn-primary btn-block',
+      textContent: 'Verify and unlock',
     });
-    form.append(input, btn);
+    form.append(lbl, btn);
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
       setButtonLoading(btn, true, 'Verifying...');
@@ -211,7 +201,6 @@ export async function renderSuperAdminDashboard(container, publicConfig, callbac
           method: 'POST',
           body: { key: input.value },
         });
-        demoAutoUnlockSuppressed = false;
         setSuperAdminToken(res.superAdminToken);
         elevatedExpiresAt = Date.now() + (res.expiresInSeconds || 900) * 1000;
         input.value = '';
@@ -224,7 +213,43 @@ export async function renderSuperAdminDashboard(container, publicConfig, callbac
       }
     });
     unlockCard.appendChild(form);
-    container.appendChild(unlockCard);
+
+    if (publicConfig?.demoMode) {
+      const divider = document.createElement('div');
+      divider.className = 'sa-unlock-divider';
+      const divTxt = document.createElement('span');
+      divTxt.textContent = 'or, for this demo';
+      divider.appendChild(divTxt);
+
+      const demoBtn = Object.assign(document.createElement('button'), {
+        type: 'button',
+        className: 'btn btn-secondary btn-block',
+        textContent: 'Unlock with one click',
+      });
+      demoBtn.addEventListener('click', async () => {
+        setButtonLoading(demoBtn, true, 'Unlocking...');
+        try {
+          const res = await apiFetch('/superadmin/demo-unlock', { method: 'POST' });
+          setSuperAdminToken(res.superAdminToken);
+          elevatedExpiresAt = Date.now() + (res.expiresInSeconds || 900) * 1000;
+          showToast(res.message, 'success');
+          renderSuperAdminDashboard(container, publicConfig, callbacks);
+        } catch (err) {
+          showToast(err.message, 'error');
+        } finally {
+          setButtonLoading(demoBtn, false);
+        }
+      });
+      unlockCard.append(divider, demoBtn);
+    }
+
+    const note = document.createElement('p');
+    note.className = 'sa-unlock-note';
+    note.textContent = 'Sessions last 15 minutes. Unlocks are recorded in the audit trail.';
+    unlockCard.appendChild(note);
+
+    unlockWrap.appendChild(unlockCard);
+    container.appendChild(unlockWrap);
     return;
   }
 
@@ -267,7 +292,6 @@ export async function renderSuperAdminDashboard(container, publicConfig, callbac
   });
   lockBtn.addEventListener('click', () => {
     stopCountdown();
-    demoAutoUnlockSuppressed = true;
     setSuperAdminToken(null);
     renderSuperAdminDashboard(container, publicConfig, callbacks);
   });

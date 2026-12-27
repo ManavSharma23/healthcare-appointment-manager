@@ -9990,6 +9990,65 @@ button:disabled[title] {
   }
 }
 
+/* ============================================================================
+   Centered Locked Super Admin Gate
+   ============================================================================ */
+.sa-unlock-wrap {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: min(560px, 68vh);
+  padding: 1.5rem 0;
+}
+
+.sa-unlock-card {
+  width: 100%;
+  max-width: 430px;
+  padding: 1.75rem 1.85rem;
+  border-radius: 16px;
+  animation: popIn 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.sa-unlock-icon {
+  color: var(--text);
+  margin-bottom: 0.25rem;
+}
+
+.sa-unlock-card h2 {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+.sa-unlock-card p.muted {
+  margin: 0;
+  font-size: 0.84rem;
+  line-height: 1.48;
+}
+
+.sa-unlock-divider {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 0.35rem 0;
+  font-size: 0.76rem;
+  color: var(--text-muted);
+}
+
+.sa-unlock-divider::before,
+.sa-unlock-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+}
+
+.sa-unlock-note {
+  margin: 0.25rem 0 0;
+  text-align: center;
+  font-size: 0.74rem;
+  color: var(--text-muted);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .sa-subtab-card,
   .sa-subtab-card .sa-subtab-icon,
