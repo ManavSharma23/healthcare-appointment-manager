@@ -1165,31 +1165,74 @@ export async function renderSuperAdminDashboard(container, publicConfig, callbac
 
   async function renderSecurityTab() {
     subContent.replaceChildren(createSkeletonList(2));
+    const tz = publicConfig?.clinicTimezone || 'Asia/Kolkata';
+    const tzShort = tz === 'Asia/Kolkata' ? 'IST' : tz;
+    const formatAuditAction = (raw) => {
+      const map = {
+        SUPERADMIN_DEMO_UNLOCKED: 'Demo unlock',
+        SUPERADMIN_UNLOCKED: 'Key unlock',
+        SUPERADMIN_UNLOCK_FAILED: 'Unlock failed',
+        SYSTEM_SEEDED: 'System seeded',
+        USER_REGISTERED: 'User registered',
+        LOGIN_FAILED: 'Login failed',
+        USER_SUSPENDED: 'User suspended',
+        USER_RESTORED: 'User restored',
+        USER_ROLE_CHANGED: 'Role changed',
+        USER_ANONYMIZED_GDPR: 'GDPR anonymised',
+        SESSION_REVOKED: 'Session revoked',
+        SESSIONS_REVOKED_ALL: 'All sessions revoked',
+        CONFIG_UPDATED: 'Config updated',
+        OUTBOX_REQUEUED: 'Outbox requeued',
+        DEMO_RESET: 'Demo reset',
+      };
+      if (map[raw]) return map[raw];
+      const lower = String(raw || '')
+        .toLowerCase()
+        .replace(/_/g, ' ');
+      return lower ? lower.charAt(0).toUpperCase() + lower.slice(1) : 'Event';
+    };
+
     const [alertsRes] = await Promise.all([
       apiFetch('/superadmin/alerts', { useSuperAdmin: true }),
     ]);
     subContent.replaceChildren();
 
+    const alerts = alertsRes.alerts || [];
+    const hasHighAlert = alerts.some(
+      (a) =>
+        a.severity === 'high' ||
+        a.severity === 'critical' ||
+        /reuse|breach|spike|failed/i.test(`${a.type || ''} ${a.detail || ''}`)
+    );
+    const alertState = !alerts.length ? 'ok' : hasHighAlert ? 'danger' : 'warn';
+
     const alertCard = document.createElement('section');
-    alertCard.className = 'alert-amber-card';
-    alertCard.appendChild(
-      Object.assign(document.createElement('h3'), { textContent: 'Security alerts' })
-    );
-    alertCard.appendChild(
-      Object.assign(document.createElement('p'), {
-        textContent: alertsRes.alerts.length
-          ? alertsRes.alerts.map((a) => a.detail).join(' ')
-          : 'No suspicious sign-ups or failed login spikes detected.',
-      })
-    );
+    alertCard.className = `sa-alert-strip ${alertState}`;
+    const alertDot = document.createElement('span');
+    alertDot.className = 'status-dot-inline';
+    alertDot.setAttribute('aria-hidden', 'true');
+    const alertTitle = document.createElement('strong');
+    alertTitle.textContent = 'Security alerts';
+    const alertMsg = document.createElement('span');
+    alertMsg.textContent = alerts.length
+      ? alerts.map((a) => a.detail).join(' ')
+      : 'No suspicious sign-ups or failed login spikes detected.';
+    alertCard.append(alertDot, alertTitle, alertMsg);
 
     const auditCard = document.createElement('section');
     auditCard.className = 'card stack-sm';
     const aTop = document.createElement('div');
     aTop.className = 'list-card-top';
-    aTop.appendChild(
-      Object.assign(document.createElement('h2'), { textContent: 'Immutable audit trail' })
+    const aHeading = document.createElement('div');
+    aHeading.className = 'sa-sessions-head';
+    aHeading.append(
+      Object.assign(document.createElement('h2'), { textContent: 'Audit trail' }),
+      Object.assign(document.createElement('span'), {
+        className: 'meta-line',
+        textContent: 'Cannot be edited',
+      })
     );
+    aTop.appendChild(aHeading);
     const aTools = document.createElement('div');
     aTools.className = 'range-btn-group';
     const actFilter = document.createElement('select');
@@ -1198,13 +1241,13 @@ export async function renderSuperAdminDashboard(container, publicConfig, callbac
     actFilter.style.minHeight = '34px';
     [
       ['', 'All actions'],
-      ['USER_REGISTERED', 'USER_REGISTERED'],
-      ['LOGIN_FAILED', 'LOGIN_FAILED'],
-      ['SUPERADMIN', 'SUPERADMIN_*'],
-      ['DOCTOR', 'DOCTOR_*'],
-      ['USER_', 'USER_*'],
-      ['APPOINTMENT', 'APPOINTMENT_*'],
-      ['CONFIG', 'CONFIG_*'],
+      ['USER_REGISTERED', 'User registered'],
+      ['LOGIN_FAILED', 'Login failed'],
+      ['SUPERADMIN', 'Super Admin unlocks'],
+      ['DOCTOR', 'Doctor actions'],
+      ['USER_', 'User governance'],
+      ['APPOINTMENT', 'Appointments'],
+      ['CONFIG', 'System config'],
     ].forEach(([v, l]) => {
       const o = document.createElement('option');
       o.value = v;
@@ -1252,7 +1295,7 @@ export async function renderSuperAdminDashboard(container, publicConfig, callbac
       tbl.className = 'dense-table';
       const th = document.createElement('thead');
       const hr = document.createElement('tr');
-      ['Time', 'Action', 'Actor', 'Details'].forEach((t) =>
+      [`Time (${tzShort})`, 'Action', 'Actor', 'Details'].forEach((t) =>
         hr.appendChild(Object.assign(document.createElement('th'), { textContent: t }))
       );
       th.appendChild(hr);
@@ -1262,17 +1305,20 @@ export async function renderSuperAdminDashboard(container, publicConfig, callbac
         const tr = document.createElement('tr');
         const tdT = Object.assign(document.createElement('td'), {
           className: 'mono-cell',
-          textContent: new Date(l.created_at).toLocaleTimeString([], {
+          textContent: new Date(l.created_at).toLocaleTimeString('en-GB', {
             hour: '2-digit',
             minute: '2-digit',
             hour12: false,
+            timeZone: tz,
           }),
         });
         const tdA = document.createElement('td');
-        const tag = document.createElement('span');
-        tag.className = `action-tag ${actionTone(l.action)}`;
-        tag.textContent = l.action;
-        tdA.appendChild(tag);
+        const tone = actionTone(l.action);
+        const label = document.createElement('span');
+        label.className = `audit-action-text ${tone === 'danger' ? 'danger' : tone === 'ok' ? 'ok' : ''}`;
+        label.title = l.action;
+        label.textContent = formatAuditAction(l.action);
+        tdA.appendChild(label);
         const tdAc = Object.assign(document.createElement('td'), {
           className: 'mono-cell',
           textContent: l.actor_name || l.actor_role,
