@@ -1,5 +1,5 @@
-import { apiFetch, downloadAuthenticatedFile } from '../api.js';
-import { animateCountUp, createSkeletonList, showToast } from '../dom.js';
+import { apiFetch, downloadAuthenticatedFile } from '../api.js?v=20261228';
+import { animateCountUp, createSkeletonList, showToast } from '../dom.js?v=20261228';
 
 let activeDays = 7;
 

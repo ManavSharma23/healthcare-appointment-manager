@@ -1,4 +1,4 @@
-import { apiFetch, downloadAuthenticatedFile } from '../api.js';
+import { apiFetch, downloadAuthenticatedFile } from '../api.js?v=20261228';
 import {
   createSkeletonList,
   formatDateOnly,
@@ -8,7 +8,7 @@ import {
   setFieldError,
   showConfirmDialog,
   showToast,
-} from '../dom.js';
+} from '../dom.js?v=20261228';
 
 let activeHold = null;
 let holdTimer = null;

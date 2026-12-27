@@ -1,4 +1,4 @@
-import { apiFetch } from '../api.js';
+import { apiFetch } from '../api.js?v=20261228';
 import {
   collapseAndRemove,
   createSkeletonList,
@@ -8,7 +8,7 @@ import {
   setButtonLoading,
   setFieldError,
   showToast,
-} from '../dom.js';
+} from '../dom.js?v=20261228';
 
 let appointmentsCache = [];
 let selectedApptId = null;

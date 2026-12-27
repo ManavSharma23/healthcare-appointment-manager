@@ -1,4 +1,10 @@
-import { apiFetch, clearSession, getAuthState, restoreSession, setSession } from './api.js';
+import {
+  apiFetch,
+  clearSession,
+  getAuthState,
+  restoreSession,
+  setSession,
+} from './api.js?v=20261228';
 import {
   formatLocalDateTime,
   getClientActivity,
@@ -8,18 +14,18 @@ import {
   openSideDrawer,
   setButtonLoading,
   showToast,
-} from './dom.js';
-import { createIcon } from './icons.js';
-import { startDemoTour } from './tour.js';
-import { renderPatientDashboard, renderPatientSidebarExtras } from './views/patient.js';
+} from './dom.js?v=20261228';
+import { createIcon } from './icons.js?v=20261228';
+import { startDemoTour } from './tour.js?v=20261228';
+import { renderPatientDashboard, renderPatientSidebarExtras } from './views/patient.js?v=20261228';
 import {
   getDoctorSearchItems,
   renderDoctorDashboard,
   renderDoctorSidebarExtras,
-} from './views/doctor.js';
-import { renderAdminDashboard, renderAdminSidebarExtras } from './views/admin.js';
-import { renderAnalyticsDashboard } from './views/analytics.js';
-import { renderSuperAdminDashboard } from './views/superadmin.js';
+} from './views/doctor.js?v=20261228';
+import { renderAdminDashboard, renderAdminSidebarExtras } from './views/admin.js?v=20261228';
+import { renderAnalyticsDashboard } from './views/analytics.js?v=20261228';
+import { renderSuperAdminDashboard } from './views/superadmin.js?v=20261228';
 
 let publicConfig = null;
 let currentTab = null;
@@ -324,10 +330,10 @@ function renderAppShell(initialTab) {
   if (searchLabel) {
     searchLabel.textContent =
       user.role === 'doctor'
-        ? 'Search patients, visits, prescriptions...'
+        ? 'Search patients & visits'
         : user.role === 'admin'
-          ? 'Search doctors, leave, notifications...'
-          : 'Search doctors, visits, prescriptions...';
+          ? 'Search staff & records'
+          : 'Search doctors & visits';
   }
 
   const urlZoom = new URLSearchParams(window.location.search).get('zoom') === '1';

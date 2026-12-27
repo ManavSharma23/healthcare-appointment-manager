@@ -1,4 +1,4 @@
-import { showToast } from './dom.js';
+import { showToast } from './dom.js?v=20261228';
 
 const TOUR_STEPS = [
   {

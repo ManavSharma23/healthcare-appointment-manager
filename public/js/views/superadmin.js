@@ -1,4 +1,9 @@
-import { apiFetch, downloadAuthenticatedFile, getAuthState, setSuperAdminToken } from '../api.js';
+import {
+  apiFetch,
+  downloadAuthenticatedFile,
+  getAuthState,
+  setSuperAdminToken,
+} from '../api.js?v=20261228';
 import {
   animateCountUp,
   createSkeletonList,
@@ -7,7 +12,7 @@ import {
   setButtonLoading,
   showConfirmDialog,
   showToast,
-} from '../dom.js';
+} from '../dom.js?v=20261228';
 
 let elevatedExpiresAt = 0;
 let countdownTimer = null;

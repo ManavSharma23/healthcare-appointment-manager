@@ -8,7 +8,7 @@
     <meta name="theme-color" content="#072925" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="manifest" href="/manifest.webmanifest" />
-    <link rel="stylesheet" href="/styles.css" />
+    <link rel="stylesheet" href="/styles.css?v=20261228" />
   </head>
   <body>
     <a href="#workspaceRoot" class="skip-link">Skip to main workspace</a>
@@ -220,7 +220,6 @@
           <span class="mobile-brand-text">PulseCare</span>
         </div>
         <div id="appStickyBar" class="app-sticky-bar">
-          <span id="appStickyTitle" class="sr-only">Workspace</span>
           <button id="cmdKBtn" type="button" class="topbar-search-btn" title="Quick search (⌘K)">
             <svg
               width="15"
@@ -236,24 +235,29 @@
               <circle cx="11" cy="11" r="7"></circle>
               <path d="m20 20-3.5-3.5"></path>
             </svg>
-            <span>Search doctors, visits, prescriptions...</span>
+            <span>Search doctors &amp; visits</span>
             <kbd class="topbar-kbd">⌘K</kbd>
           </button>
           <div class="topbar-utilities" role="group" aria-label="Workspace utilities">
-            <button id="takeTourBtn" type="button" class="topbar-util-btn" title="Guided tour">
+            <button
+              id="takeTourBtn"
+              type="button"
+              class="topbar-util-btn"
+              title="Take a quick guided tour"
+            >
               <svg
-                width="15"
-                height="15"
+                width="16"
+                height="16"
                 viewBox="0 0 24 24"
                 fill="none"
                 stroke="currentColor"
-                stroke-width="1.8"
+                stroke-width="1.9"
                 stroke-linecap="round"
                 stroke-linejoin="round"
                 aria-hidden="true"
               >
                 <circle cx="12" cy="12" r="9.5"></circle>
-                <polygon points="15.5 8.5 13.7 13.7 8.5 15.5 10.3 10.3 15.5 8.5"></polygon>
+                <polygon points="15.8 8.2 13.7 13.7 8.2 15.8 10.3 10.3 15.8 8.2"></polygon>
               </svg>
               <span>Tour</span>
             </button>
@@ -261,20 +265,21 @@
               id="activityLogBtn"
               type="button"
               class="topbar-util-btn"
-              title="Session activity"
+              title="View recent session activity"
             >
               <svg
-                width="15"
-                height="15"
+                width="16"
+                height="16"
                 viewBox="0 0 24 24"
                 fill="none"
                 stroke="currentColor"
-                stroke-width="1.8"
+                stroke-width="1.9"
                 stroke-linecap="round"
                 stroke-linejoin="round"
                 aria-hidden="true"
               >
-                <path d="M3 12h4l2.5-6 4 12 2.5-6H21"></path>
+                <circle cx="12" cy="12" r="9.5"></circle>
+                <polyline points="12 7 12 12 15.5 14"></polyline>
               </svg>
               <span>Activity</span>
             </button>
@@ -282,16 +287,16 @@
               id="themeToggleAppBtn"
               type="button"
               class="topbar-util-btn"
-              title="Toggle theme"
+              title="Switch light or dark appearance"
             >
               <svg
                 id="themeToggleAppIcon"
-                width="15"
-                height="15"
+                width="16"
+                height="16"
                 viewBox="0 0 24 24"
                 fill="none"
                 stroke="currentColor"
-                stroke-width="1.8"
+                stroke-width="1.9"
                 stroke-linecap="round"
                 stroke-linejoin="round"
                 aria-hidden="true"
@@ -299,77 +304,6 @@
                 <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
               </svg>
               <span id="themeToggleAppLabel" data-theme-label>Dark mode</span>
-            </button>
-            <span class="topbar-divider" aria-hidden="true"></span>
-            <button
-              id="notifBellBtn"
-              type="button"
-              class="bell-btn topbar-icon-btn hidden"
-              aria-label="Notifications"
-              title="Notifications"
-            >
-              <svg
-                width="17"
-                height="17"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.8"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"></path>
-                <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
-              </svg>
-              <span id="notifBellCount" class="bell-count bell-badge-pill hidden">0</span>
-            </button>
-            <button
-              id="shortcutsBtn"
-              type="button"
-              class="bell-btn topbar-icon-btn"
-              aria-label="Keyboard shortcuts"
-              title="Keyboard shortcuts (?)"
-            >
-              <svg
-                width="17"
-                height="17"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.8"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-              >
-                <circle cx="12" cy="12" r="9.5"></circle>
-                <path d="M9.75 9.25a2.35 2.35 0 0 1 4.5.75c0 1.5-2.25 2-2.25 3.25"></path>
-                <circle cx="12" cy="16.75" r="0.6" fill="currentColor"></circle>
-              </svg>
-            </button>
-            <button
-              id="collapseSidebarBtn"
-              type="button"
-              class="bell-btn topbar-icon-btn"
-              aria-label="Collapse sidebar"
-              title="Collapse sidebar"
-            >
-              <svg
-                width="17"
-                height="17"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.8"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-              >
-                <path d="m17 4 4 4-4 4"></path>
-                <path d="M3 8h18"></path>
-                <path d="m7 20-4-4 4-4"></path>
-                <path d="M21 16H3"></path>
-              </svg>
             </button>
           </div>
         </div>
@@ -384,6 +318,6 @@
       </div>
     </noscript>
 
-    <script type="module" src="/js/main.js"></script>
+    <script type="module" src="/js/main.js?v=20261228"></script>
   </body>
 </html>

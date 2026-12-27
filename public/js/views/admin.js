@@ -1,4 +1,4 @@
-import { apiFetch, downloadAuthenticatedFile } from '../api.js';
+import { apiFetch, downloadAuthenticatedFile } from '../api.js?v=20261228';
 import {
   animateCountUp,
   createSkeletonList,
@@ -8,7 +8,7 @@ import {
   openSideDrawer,
   setButtonLoading,
   showToast,
-} from '../dom.js';
+} from '../dom.js?v=20261228';
 
 let doctorsCache = [];
 let selectedDoctorIds = new Set();

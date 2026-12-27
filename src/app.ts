@@ -86,15 +86,28 @@ app.use(express.json({ limit: '100kb' }));
 app.use(cookieParser());
 
 const publicDir = path.join(process.cwd(), 'public');
+app.use((req: Request, res: Response, next) => {
+  if (
+    req.path === '/' ||
+    req.path === '/app' ||
+    req.path === '/design' ||
+    req.path === '/features' ||
+    req.path === '/lab' ||
+    req.path === '/architecture' ||
+    req.path === '/security' ||
+    req.path === '/docs' ||
+    req.path.endsWith('.html') ||
+    req.path.endsWith('.js') ||
+    req.path.endsWith('.css')
+  ) {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+  }
+  next();
+});
 app.use(
   express.static(publicDir, {
-    maxAge: isProduction ? '7d' : 0,
-    etag: true,
-    setHeaders: (res, filePath) => {
-      if (filePath.endsWith('.html') || filePath.endsWith('.js') || filePath.endsWith('.css')) {
-        res.setHeader('Cache-Control', 'no-cache');
-      }
-    },
+    maxAge: 0,
+    etag: false,
   })
 );
 
