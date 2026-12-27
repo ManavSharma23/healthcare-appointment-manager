@@ -8486,22 +8486,64 @@ button:disabled[title] {
 }
 
 /* ============================================================================
-   Super Admin 3 Separate Elevated Section Cards
+   Super Admin Header Pill, 3 Horizontal Command Cards & Unified Health Strip
    ============================================================================ */
+.sa-header-right {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.elevated-bar.elevated-bar-compact {
+  padding: 0.38rem 0.5rem 0.38rem 0.72rem;
+  border-radius: 12px;
+  gap: 0.55rem;
+  border-left: none;
+  border: 1px solid rgba(245, 165, 36, 0.35);
+}
+
+.sa-elevated-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.sa-elevated-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #f5a524;
+  box-shadow: 0 0 0 3px rgba(245, 165, 36, 0.2);
+  flex-shrink: 0;
+}
+
+.elevated-bar.elevated-bar-compact strong {
+  font-size: 0.8rem;
+  line-height: 1.2;
+}
+
+.elevated-bar.elevated-bar-compact .meta-line {
+  font-size: 0.72rem;
+  line-height: 1.2;
+}
+
 .sa-subtabs-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 0.85rem;
+  margin-top: 1rem;
 }
 
 .sa-subtab-card {
   position: relative;
   display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
-  padding: 0.95rem 1.05rem;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.85rem;
+  padding: 0.9rem 1.05rem;
   border-radius: 14px;
-  border: 2px solid var(--border);
+  border: 1px solid var(--border);
   background: var(--surface);
   color: var(--text);
   text-align: left;
@@ -8516,31 +8558,24 @@ button:disabled[title] {
 
 .sa-subtab-card:hover:not(.active) {
   transform: translateY(-2px);
-  border-color: #f5a524;
-  box-shadow: 0 10px 24px rgba(13, 23, 36, 0.14);
+  border-color: rgba(245, 165, 36, 0.65);
+  box-shadow: 0 10px 24px rgba(13, 23, 36, 0.1);
 }
 
 .sa-subtab-card:active {
   transform: scale(0.985);
 }
 
-.sa-subtab-card-top {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 0.5rem;
-  margin-bottom: 0.15rem;
-}
-
 .sa-subtab-card .sa-subtab-icon {
-  width: 36px;
-  height: 36px;
+  width: 38px;
+  height: 38px;
   border-radius: 10px;
-  background: rgba(245, 165, 36, 0.14);
+  background: rgba(245, 165, 36, 0.13);
   color: #d97706;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
   transition:
     transform 200ms cubic-bezier(0.22, 1, 0.36, 1),
     background-color 180ms ease;
@@ -8551,57 +8586,146 @@ button:disabled[title] {
 }
 
 .sa-subtab-card:hover .sa-subtab-icon {
-  transform: scale(1.08);
+  transform: scale(1.06);
 }
 
-.sa-subtab-status {
-  font-family: var(--font-mono);
-  font-size: 0.68rem;
-  font-weight: 700;
-  padding: 0.2rem 0.52rem;
-  border-radius: 999px;
-  background: var(--surface-alt);
-  border: 1px solid var(--border);
-  color: var(--text-muted);
+.sa-subtab-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 0.16rem;
+  min-width: 0;
 }
 
 .sa-subtab-title {
-  font-size: 0.94rem;
+  font-size: 0.92rem;
   font-weight: 700;
   line-height: 1.25;
 }
 
 .sa-subtab-card .sa-subtab-desc {
-  font-size: 0.78rem;
+  font-size: 0.77rem;
   color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .sa-subtab-card.active {
-  background: linear-gradient(135deg, #0d1724 0%, #162336 100%);
+  background: linear-gradient(135deg, #0d1724 0%, #1a283d 100%);
   border-color: #f5a524;
   color: #ffffff;
-  transform: translateY(-2px);
-  box-shadow: 0 12px 28px rgba(245, 165, 36, 0.22);
+  transform: translateY(-1px);
+  box-shadow: 0 12px 26px rgba(13, 23, 36, 0.22);
 }
 
 .sa-subtab-card.active .sa-subtab-icon {
-  background: #f5a524;
-  color: #0d1724;
-}
-
-.sa-subtab-card.active .sa-subtab-status {
-  background: #f5a524;
-  border-color: #fbbf24;
-  color: #0d1724;
+  background: rgba(245, 165, 36, 0.18);
+  color: #f5a524;
 }
 
 .sa-subtab-card.active .sa-subtab-desc {
-  color: rgba(226, 232, 240, 0.85);
+  color: #b4c4d8;
 }
 
-@media (max-width: 860px) {
+/* Unified 6-metric system health strip */
+.sa-health-strip {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  margin-top: 0.85rem;
+  overflow: hidden;
+  box-shadow: var(--shadow);
+}
+
+.sa-health-item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.22rem;
+  padding: 0.78rem 1rem;
+  border-right: 1px solid var(--border);
+}
+
+.sa-health-item:last-child {
+  border-right: none;
+}
+
+.sa-health-item.amber-top {
+  box-shadow: inset 0 2px 0 #f5a524;
+}
+
+.sa-health-label {
+  font-size: 0.74rem;
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.sa-health-val {
+  font-size: 1.2rem;
+  font-weight: 800;
+  color: var(--text);
+  letter-spacing: -0.02em;
+}
+
+.sa-health-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.42rem;
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: #15803d;
+}
+
+[data-theme='dark'] .sa-health-status {
+  color: #4ade80;
+}
+
+.sa-health-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #16a34a;
+  flex-shrink: 0;
+}
+
+[data-theme='dark'] .sa-health-dot {
+  background: #4ade80;
+}
+
+.sa-subtab-panel {
+  margin-top: 0.9rem;
+}
+
+@media (max-width: 960px) {
   .sa-subtabs-grid {
     grid-template-columns: 1fr;
+  }
+
+  .sa-health-strip {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .sa-health-item:nth-child(3n) {
+    border-right: none;
+  }
+
+  .sa-health-item:nth-child(-n + 3) {
+    border-bottom: 1px solid var(--border);
+  }
+}
+
+@media (max-width: 560px) {
+  .sa-health-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .sa-health-item:nth-child(2n) {
+    border-right: none;
+  }
+
+  .sa-health-item {
+    border-bottom: 1px solid var(--border);
   }
 }
 

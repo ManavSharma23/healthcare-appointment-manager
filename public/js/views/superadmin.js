@@ -12,6 +12,7 @@ import {
 let elevatedExpiresAt = 0;
 let countdownTimer = null;
 let activeSubTab = 'ops'; // ops | users | security
+let demoAutoUnlockSuppressed = false;
 
 function stopCountdown() {
   if (countdownTimer) {
@@ -127,17 +128,29 @@ export async function renderSuperAdminDashboard(container, publicConfig, callbac
   h1.textContent = 'Super Admin';
   const sub = document.createElement('p');
   sub.className = 'greeting-sub';
-  sub.textContent =
-    'Root authority: kill-switches, user/GDPR governance, outbox inspector & compliance.';
+  sub.textContent = 'Kill-switches, privacy governance, outbox & compliance.';
   hLeft.append(h1, sub);
+  const hRight = document.createElement('div');
+  hRight.className = 'sa-header-right';
   const searchPill = Object.assign(document.createElement('button'), {
     type: 'button',
     className: 'search-pill-btn',
     textContent: 'Search · Ctrl K',
   });
   searchPill.addEventListener('click', () => callbacks?.onOpenSearch?.());
-  header.append(hLeft, searchPill);
+  hRight.appendChild(searchPill);
+  header.append(hLeft, hRight);
   container.appendChild(header);
+
+  if (!getAuthState().hasSuperAdminToken && publicConfig?.demoMode && !demoAutoUnlockSuppressed) {
+    try {
+      const res = await apiFetch('/superadmin/demo-unlock', { method: 'POST' });
+      setSuperAdminToken(res.superAdminToken);
+      elevatedExpiresAt = Date.now() + (res.expiresInSeconds || 900) * 1000;
+    } catch {
+      // Fall back to explicit unlock gate if auto-unlock fails
+    }
+  }
 
   if (!getAuthState().hasSuperAdminToken) {
     const unlockCard = document.createElement('section');
@@ -161,6 +174,7 @@ export async function renderSuperAdminDashboard(container, publicConfig, callbac
         setButtonLoading(demoBtn, true, 'Unlocking...');
         try {
           const res = await apiFetch('/superadmin/demo-unlock', { method: 'POST' });
+          demoAutoUnlockSuppressed = false;
           setSuperAdminToken(res.superAdminToken);
           elevatedExpiresAt = Date.now() + (res.expiresInSeconds || 900) * 1000;
           showToast(res.message, 'success');
@@ -197,6 +211,7 @@ export async function renderSuperAdminDashboard(container, publicConfig, callbac
           method: 'POST',
           body: { key: input.value },
         });
+        demoAutoUnlockSuppressed = false;
         setSuperAdminToken(res.superAdminToken);
         elevatedExpiresAt = Date.now() + (res.expiresInSeconds || 900) * 1000;
         input.value = '';
@@ -217,15 +232,21 @@ export async function renderSuperAdminDashboard(container, publicConfig, callbac
     elevatedExpiresAt = Date.now() + 900_000;
   }
 
-  // Visible Elevated Session Bar + Emergency Kill-Switches
+  // Compact Elevated Session Pill Bar inside top header + Emergency Kill-Switches below
   const elevatedBar = document.createElement('div');
-  elevatedBar.className = 'elevated-bar';
+  elevatedBar.className = 'elevated-bar elevated-bar-compact';
+  const eStatusWrap = document.createElement('div');
+  eStatusWrap.className = 'sa-elevated-status';
+  const eDot = document.createElement('span');
+  eDot.className = 'sa-elevated-dot';
+  eDot.setAttribute('aria-hidden', 'true');
   const eLeft = document.createElement('div');
   const eTitle = document.createElement('strong');
-  eTitle.textContent = 'Elevated Super Admin session active';
+  eTitle.textContent = 'Elevated session active';
   const eTimer = document.createElement('span');
   eTimer.className = 'meta-line';
   eLeft.append(eTitle, eTimer);
+  eStatusWrap.append(eDot, eLeft);
 
   const eActions = document.createElement('div');
   eActions.className = 'btn-group';
@@ -246,12 +267,13 @@ export async function renderSuperAdminDashboard(container, publicConfig, callbac
   });
   lockBtn.addEventListener('click', () => {
     stopCountdown();
+    demoAutoUnlockSuppressed = true;
     setSuperAdminToken(null);
     renderSuperAdminDashboard(container, publicConfig, callbacks);
   });
   eActions.append(bundleBtn, lockBtn);
-  elevatedBar.append(eLeft, eActions);
-  container.appendChild(elevatedBar);
+  elevatedBar.append(eStatusWrap, eActions);
+  hRight.appendChild(elevatedBar);
 
   const tickElevated = () => {
     const ms = elevatedExpiresAt - Date.now();
@@ -263,62 +285,71 @@ export async function renderSuperAdminDashboard(container, publicConfig, callbac
       return;
     }
     const sec = Math.ceil(ms / 1000);
-    eTimer.textContent = `Signed JWT in memory · expires in ${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+    eTimer.textContent = `expires in ${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
   };
   tickElevated();
   countdownTimer = setInterval(tickElevated, 1000);
 
-  // 6 KPIs
-  const kpiRow = document.createElement('div');
-  kpiRow.className = 'admin-kpi-row';
-  kpiRow.style.marginTop = '1rem';
-  container.appendChild(kpiRow);
-
-  // 3 Separate Prominent Command Cards (unmistakable & individually styled)
+  // 3 Separate Prominent Section Cards first, followed by unified 6-metric health strip
   const subBar = document.createElement('div');
   subBar.className = 'sa-subtabs-grid';
   subBar.setAttribute('role', 'tablist');
   subBar.setAttribute('aria-label', 'Super Admin sections');
-  subBar.style.marginTop = '1rem';
+
+  const kpiRow = document.createElement('div');
+  kpiRow.className = 'sa-health-strip';
 
   const subContent = document.createElement('div');
   subContent.className = 'stack-md sa-subtab-panel';
   subContent.setAttribute('role', 'tabpanel');
-  subContent.style.marginTop = '1rem';
 
   const makeTabSvg = (kind) => {
     const ns = 'http://www.w3.org/2000/svg';
     const svg = document.createElementNS(ns, 'svg');
     svg.setAttribute('viewBox', '0 0 24 24');
-    svg.setAttribute('width', '20');
-    svg.setAttribute('height', '20');
+    svg.setAttribute('width', '19');
+    svg.setAttribute('height', '19');
     svg.setAttribute('fill', 'none');
     svg.setAttribute('stroke', 'currentColor');
-    svg.setAttribute('stroke-width', '2');
+    svg.setAttribute('stroke-width', '1.9');
     svg.setAttribute('stroke-linecap', 'round');
     svg.setAttribute('stroke-linejoin', 'round');
     svg.setAttribute('aria-hidden', 'true');
-    const path = document.createElementNS(ns, 'path');
     if (kind === 'ops') {
-      path.setAttribute('d', 'M13 2L3 14h9l-1 8 10-12h-9l1-8z');
+      const arc = document.createElementNS(ns, 'path');
+      arc.setAttribute('d', 'M18.36 6.64a9 9 0 1 1-12.73 0');
+      const stem = document.createElementNS(ns, 'line');
+      stem.setAttribute('x1', '12');
+      stem.setAttribute('y1', '2');
+      stem.setAttribute('x2', '12');
+      stem.setAttribute('y2', '12');
+      svg.append(arc, stem);
     } else if (kind === 'users') {
-      path.setAttribute('d', 'M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2');
-      const circle = document.createElementNS(ns, 'circle');
-      circle.setAttribute('cx', '9');
-      circle.setAttribute('cy', '7');
-      circle.setAttribute('r', '4');
-      svg.appendChild(circle);
+      const p1 = document.createElementNS(ns, 'path');
+      p1.setAttribute('d', 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2');
+      const c1 = document.createElementNS(ns, 'circle');
+      c1.setAttribute('cx', '9');
+      c1.setAttribute('cy', '7');
+      c1.setAttribute('r', '4');
+      const p2 = document.createElementNS(ns, 'path');
+      p2.setAttribute('d', 'M22 21v-2a4 4 0 0 0-3-3.87');
+      const p3 = document.createElementNS(ns, 'path');
+      p3.setAttribute('d', 'M16 3.13a4 4 0 0 1 0 7.75');
+      svg.append(p1, c1, p2, p3);
     } else {
-      path.setAttribute('d', 'M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z');
+      const shield = document.createElementNS(ns, 'path');
+      shield.setAttribute('d', 'M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z');
+      const check = document.createElementNS(ns, 'polyline');
+      check.setAttribute('points', '9 12 11.2 14.2 15.5 10');
+      svg.append(shield, check);
     }
-    svg.appendChild(path);
     return svg;
   };
 
   const subTabs = [
-    ['ops', 'Operations & Kill-Switches', 'Live overrides, outbox & config', '1'],
-    ['users', 'Users, Privacy & Sessions', 'Roles, anonymize & session kill', '2'],
-    ['security', 'Security & Audit Trail', 'Alerts, audit logs & CSV', '3'],
+    ['ops', 'Operations & Kill-Switches', 'System controls and outbox', '1'],
+    ['users', 'Users, Privacy & Sessions', 'Accounts, data requests, sign-ins', '2'],
+    ['security', 'Security & Audit Trail', 'Alerts and activity log', '3'],
   ];
 
   let prevTabIdx = Math.max(
@@ -327,7 +358,7 @@ export async function renderSuperAdminDashboard(container, publicConfig, callbac
   );
 
   const tabBtns = [];
-  subTabs.forEach(([id, label, desc, kbd], idx) => {
+  subTabs.forEach(([id, label, desc], idx) => {
     const b = document.createElement('button');
     b.type = 'button';
     const isSelected = activeSubTab === id;
@@ -336,40 +367,31 @@ export async function renderSuperAdminDashboard(container, publicConfig, callbac
     b.setAttribute('aria-selected', String(isSelected));
     b.dataset.subtab = id;
 
-    const topRow = document.createElement('div');
-    topRow.className = 'sa-subtab-card-top';
-
     const iconWrap = document.createElement('span');
     iconWrap.className = 'sa-subtab-icon';
     iconWrap.appendChild(makeTabSvg(id));
 
-    const pillEl = document.createElement('span');
-    pillEl.className = 'sa-subtab-status';
-    pillEl.textContent = isSelected ? 'ACTIVE' : `Key ${kbd}`;
-
-    topRow.append(iconWrap, pillEl);
-
+    const copy = document.createElement('div');
+    copy.className = 'sa-subtab-copy';
     const titleEl = document.createElement('strong');
     titleEl.className = 'sa-subtab-title';
     titleEl.textContent = label;
-
     const descEl = document.createElement('span');
     descEl.className = 'sa-subtab-desc';
     descEl.textContent = desc;
+    copy.append(titleEl, descEl);
 
-    b.append(topRow, titleEl, descEl);
+    b.append(iconWrap, copy);
 
     b.addEventListener('click', () => {
       if (activeSubTab === id) return;
       const dir = idx > prevTabIdx ? 'right' : 'left';
       prevTabIdx = idx;
       activeSubTab = id;
-      tabBtns.forEach((btn, bIdx) => {
+      tabBtns.forEach((btn) => {
         const active = btn === b;
         btn.classList.toggle('active', active);
         btn.setAttribute('aria-selected', String(active));
-        const st = btn.querySelector('.sa-subtab-status');
-        if (st) st.textContent = active ? 'ACTIVE' : `Key ${subTabs[bIdx][3]}`;
       });
       renderActiveSubTab(dir);
     });
@@ -378,7 +400,7 @@ export async function renderSuperAdminDashboard(container, publicConfig, callbac
     subBar.appendChild(b);
   });
 
-  container.append(subBar, subContent);
+  container.append(subBar, kpiRow, subContent);
 
   const onSubTabKey = (e) => {
     if (!document.contains(subBar)) {
@@ -407,12 +429,20 @@ export async function renderSuperAdminDashboard(container, publicConfig, callbac
       ['Dead notifications', data.deadNotifications, false, false],
     ].forEach(([l, v, accent, raw]) => {
       const c = document.createElement('div');
-      c.className = `admin-kpi ${accent ? 'amber-top' : ''}`;
+      c.className = `sa-health-item ${accent && Number(v) > 0 ? 'amber-top' : ''}`;
       const lbl = document.createElement('span');
+      lbl.className = 'sa-health-label';
       lbl.textContent = l;
       const val = document.createElement('strong');
-      if (raw) val.textContent = String(v);
-      else animateCountUp(val, v);
+      val.className = raw ? 'sa-health-status' : 'sa-health-val';
+      if (raw) {
+        const dot = document.createElement('span');
+        dot.className = 'sa-health-dot';
+        dot.setAttribute('aria-hidden', 'true');
+        val.append(dot, document.createTextNode(String(v)));
+      } else {
+        animateCountUp(val, v);
+      }
       c.append(lbl, val);
       kpiRow.appendChild(c);
     });
