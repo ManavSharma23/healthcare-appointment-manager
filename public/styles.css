@@ -10142,6 +10142,21 @@ button:disabled[title] {
   font-size: 0.82rem;
 }
 
+.col-actions-right {
+  text-align: right;
+}
+
+.roster-actions-right {
+  justify-content: flex-end;
+}
+
+.sa-sessions-head {
+  display: flex;
+  align-items: baseline;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .sa-subtab-card,
   .sa-subtab-card .sa-subtab-icon,

@@ -829,6 +829,29 @@ export async function renderSuperAdminDashboard(container, publicConfig, callbac
 
   async function renderUsersTab() {
     subContent.replaceChildren(createSkeletonList(3));
+    const currentUser = getAuthState().user;
+    const tz = publicConfig?.clinicTimezone || 'Asia/Kolkata';
+    const tzShort = tz === 'Asia/Kolkata' ? 'IST' : tz;
+    const fmtSessionTime = (iso) => {
+      try {
+        const dt = new Date(iso);
+        const d = new Intl.DateTimeFormat('en-GB', {
+          day: 'numeric',
+          month: 'short',
+          timeZone: tz,
+        }).format(dt);
+        const t = new Intl.DateTimeFormat('en-GB', {
+          hour: '2-digit',
+          minute: '2-digit',
+          hour12: false,
+          timeZone: tz,
+        }).format(dt);
+        return `${d}, ${t}`;
+      } catch {
+        return formatLocalDateTime(iso);
+      }
+    };
+
     const [usersRes, sessRes] = await Promise.all([
       apiFetch('/superadmin/users', { useSuperAdmin: true }),
       apiFetch('/superadmin/sessions', { useSuperAdmin: true }),
@@ -840,7 +863,7 @@ export async function renderSuperAdminDashboard(container, publicConfig, callbac
     const top = document.createElement('div');
     top.className = 'list-card-top';
     top.appendChild(
-      Object.assign(document.createElement('h2'), { textContent: 'Users, Roles & GDPR Erasure' })
+      Object.assign(document.createElement('h2'), { textContent: 'Users and data erasure' })
     );
     const search = Object.assign(document.createElement('input'), {
       type: 'search',
@@ -864,13 +887,19 @@ export async function renderSuperAdminDashboard(container, publicConfig, callbac
       tbl.className = 'dense-table';
       const th = document.createElement('thead');
       const hr = document.createElement('tr');
-      ['User', 'Role', 'Status', 'Appts', 'Governance Actions'].forEach((t) =>
-        hr.appendChild(Object.assign(document.createElement('th'), { textContent: t }))
-      );
+      ['User', 'Role', 'Status', 'Appointments', 'Actions'].forEach((t, idx) => {
+        const thCell = Object.assign(document.createElement('th'), { textContent: t });
+        if (idx === 4) thCell.className = 'col-actions-right';
+        hr.appendChild(thCell);
+      });
       th.appendChild(hr);
       tbl.appendChild(th);
       const tb = document.createElement('tbody');
       list.forEach((u) => {
+        const isSelf = Boolean(
+          (currentUser?.id && u.id === currentUser.id) ||
+          (currentUser?.email && u.email === currentUser.email)
+        );
         const tr = document.createElement('tr');
         const tdU = document.createElement('td');
         tdU.append(
@@ -886,6 +915,8 @@ export async function renderSuperAdminDashboard(container, publicConfig, callbac
         rSel.className = 'input';
         rSel.style.width = 'auto';
         rSel.style.minHeight = '32px';
+        rSel.disabled = isSelf;
+        if (isSelf) rSel.title = 'Cannot change your own active admin role';
         ['patient', 'doctor', 'admin'].forEach((r) => {
           const o = document.createElement('option');
           o.value = r;
@@ -909,22 +940,26 @@ export async function renderSuperAdminDashboard(container, publicConfig, callbac
         tdR.appendChild(rSel);
 
         const tdS = document.createElement('td');
-        const pill = document.createElement('span');
-        pill.className = `status-dot-pill ${u.suspended ? 'dot-inactive' : 'dot-active'}`;
-        pill.textContent = u.suspended ? 'Suspended' : 'Active';
-        tdS.appendChild(pill);
+        const statusInline = document.createElement('span');
+        statusInline.className = `roster-status-inline ${u.suspended ? 'dot-inactive' : 'dot-active'}`;
+        const stDot = document.createElement('span');
+        stDot.className = 'status-dot-inline';
+        stDot.setAttribute('aria-hidden', 'true');
+        statusInline.append(stDot, document.createTextNode(u.suspended ? 'Suspended' : 'Active'));
+        tdS.appendChild(statusInline);
 
         const tdA = Object.assign(document.createElement('td'), {
           textContent: String(u.appointments),
         });
 
         const tdAct = document.createElement('td');
+        tdAct.className = 'col-actions-right';
         const grp = document.createElement('div');
-        grp.className = 'btn-group';
+        grp.className = 'roster-actions-row roster-actions-right';
         const resetBtn = Object.assign(document.createElement('button'), {
           type: 'button',
-          className: 'btn btn-secondary btn-sm',
-          textContent: 'Reset pwd',
+          className: 'roster-action-link',
+          textContent: 'Reset password',
         });
         resetBtn.addEventListener('click', async () => {
           const res = await apiFetch(`/superadmin/users/${u.id}/reset-password`, {
@@ -933,50 +968,61 @@ export async function renderSuperAdminDashboard(container, publicConfig, callbac
           });
           showToast(`Temp password for ${u.email}: ${res.tempPassword}`, 'warning', 15_000);
         });
-        const susBtn = Object.assign(document.createElement('button'), {
-          type: 'button',
-          className: u.suspended ? 'btn btn-secondary btn-sm' : 'btn btn-danger-outline btn-sm',
-          textContent: u.suspended ? 'Restore' : 'Suspend',
-        });
-        susBtn.addEventListener('click', async () => {
-          try {
-            await apiFetch(`/superadmin/users/${u.id}/status`, {
-              method: 'PATCH',
-              useSuperAdmin: true,
-              body: { suspended: !u.suspended },
-            });
-            showToast(u.suspended ? 'Account restored.' : 'Account suspended.', 'info');
-            renderUsersTab();
-          } catch (err) {
-            showToast(err.message, 'error');
-          }
-        });
-        const anonBtn = Object.assign(document.createElement('button'), {
-          type: 'button',
-          className: 'btn btn-danger-outline btn-sm',
-          textContent: 'Anonymize',
-        });
-        anonBtn.addEventListener('click', async () => {
-          const ok = await showConfirmDialog({
-            title: `GDPR Anonymize ${u.email}?`,
-            message:
-              'Irreversibly scrubs name, email, allergies, and revokes all sessions while preserving audit integrity.',
-            confirmLabel: 'Anonymize PII',
-            danger: true,
+        grp.appendChild(resetBtn);
+
+        if (isSelf) {
+          const selfTag = Object.assign(document.createElement('span'), {
+            className: 'meta-line',
+            textContent: 'Your account',
           });
-          if (!ok) return;
-          try {
-            await apiFetch(`/superadmin/users/${u.id}/anonymize`, {
-              method: 'POST',
-              useSuperAdmin: true,
+          grp.appendChild(selfTag);
+        } else {
+          const susBtn = Object.assign(document.createElement('button'), {
+            type: 'button',
+            className: u.suspended ? 'roster-action-link' : 'roster-action-link danger',
+            textContent: u.suspended ? 'Restore' : 'Suspend',
+          });
+          susBtn.addEventListener('click', async () => {
+            try {
+              await apiFetch(`/superadmin/users/${u.id}/status`, {
+                method: 'PATCH',
+                useSuperAdmin: true,
+                body: { suspended: !u.suspended },
+              });
+              showToast(u.suspended ? 'Account restored.' : 'Account suspended.', 'info');
+              renderUsersTab();
+            } catch (err) {
+              showToast(err.message, 'error');
+            }
+          });
+          const anonBtn = Object.assign(document.createElement('button'), {
+            type: 'button',
+            className: 'roster-action-link danger',
+            textContent: 'Anonymise',
+          });
+          anonBtn.addEventListener('click', async () => {
+            const ok = await showConfirmDialog({
+              title: `GDPR Anonymise ${u.email}?`,
+              message:
+                'Irreversibly scrubs name, email, allergies, and revokes all sessions while preserving audit integrity.',
+              confirmLabel: 'Anonymise PII',
+              danger: true,
             });
-            showToast('User PII anonymized.', 'info');
-            renderUsersTab();
-          } catch (err) {
-            showToast(err.message, 'error');
-          }
-        });
-        grp.append(resetBtn, susBtn, anonBtn);
+            if (!ok) return;
+            try {
+              await apiFetch(`/superadmin/users/${u.id}/anonymize`, {
+                method: 'POST',
+                useSuperAdmin: true,
+              });
+              showToast('User PII anonymised.', 'info');
+              renderUsersTab();
+            } catch (err) {
+              showToast(err.message, 'error');
+            }
+          });
+          grp.append(susBtn, anonBtn);
+        }
+
         tdAct.appendChild(grp);
         tr.append(tdU, tdR, tdS, tdA, tdAct);
         tb.appendChild(tr);
@@ -988,51 +1034,96 @@ export async function renderSuperAdminDashboard(container, publicConfig, callbac
     drawUsers();
     usersCard.append(top, wrap);
 
-    // Active Refresh Sessions Card
+    // Active Sessions Card (collapsed to 3 distinct/recent sessions by default with Show all toggle)
+    const allSessions = sessRes.sessions || [];
+    const totalSessions = sessRes.totalCount ?? allSessions.length;
+    let showAllSessions = false;
+
     const sessCard = document.createElement('section');
     sessCard.className = 'card stack-sm';
-    sessCard.appendChild(
-      Object.assign(document.createElement('h2'), {
-        textContent: `Active refresh sessions (${sessRes.sessions.length})`,
+    const sessHead = document.createElement('div');
+    sessHead.className = 'sa-sessions-head';
+    sessHead.append(
+      Object.assign(document.createElement('h2'), { textContent: 'Active sessions' }),
+      Object.assign(document.createElement('span'), {
+        className: 'meta-line',
+        textContent: `${totalSessions} signed in`,
       })
     );
     const sWrap = document.createElement('div');
     sWrap.className = 'dense-table-wrap';
-    if (!sessRes.sessions.length) {
-      sWrap.appendChild(
-        Object.assign(document.createElement('p'), {
-          className: 'muted',
-          textContent: 'No active refresh tokens.',
-        })
-      );
-    } else {
+    const toggleSessWrap = document.createElement('div');
+
+    const pickPreviewSessions = () => {
+      const seenUsers = new Set();
+      const distinct = [];
+      for (const s of allSessions) {
+        if (!seenUsers.has(s.email)) {
+          seenUsers.add(s.email);
+          distinct.push(s);
+          if (distinct.length === 3) break;
+        }
+      }
+      if (distinct.length < 3) {
+        for (const s of allSessions) {
+          if (!distinct.includes(s)) {
+            distinct.push(s);
+            if (distinct.length === 3) break;
+          }
+        }
+      }
+      return distinct;
+    };
+
+    const drawSessions = () => {
+      sWrap.replaceChildren();
+      toggleSessWrap.replaceChildren();
+      if (!allSessions.length) {
+        sWrap.appendChild(
+          Object.assign(document.createElement('p'), {
+            className: 'muted',
+            textContent: 'No active refresh tokens.',
+          })
+        );
+        return;
+      }
+
+      const visible = showAllSessions ? allSessions : pickPreviewSessions();
       const tbl = document.createElement('table');
       tbl.className = 'dense-table';
       const th = document.createElement('thead');
       const hr = document.createElement('tr');
-      ['User', 'Role', 'Created', 'Action'].forEach((t) =>
-        hr.appendChild(Object.assign(document.createElement('th'), { textContent: t }))
-      );
+      ['User', 'Role', `Started (${tzShort})`, 'Action'].forEach((t, idx) => {
+        const cell = Object.assign(document.createElement('th'), { textContent: t });
+        if (idx === 3) cell.className = 'col-actions-right';
+        hr.appendChild(cell);
+      });
       th.appendChild(hr);
       tbl.appendChild(th);
       const tb = document.createElement('tbody');
-      sessRes.sessions.slice(0, 15).forEach((s) => {
+      visible.forEach((s) => {
         const tr = document.createElement('tr');
-        const tdU = Object.assign(document.createElement('td'), {
-          textContent: `${s.name} (${s.email})`,
-        });
+        const tdU = document.createElement('td');
+        tdU.append(
+          Object.assign(document.createElement('strong'), { textContent: s.name }),
+          Object.assign(document.createElement('div'), {
+            className: 'meta-line',
+            textContent: s.email,
+          })
+        );
         const tdR = Object.assign(document.createElement('td'), {
-          className: 'mono-cell',
+          className: 'meta-line',
           textContent: s.role,
         });
         const tdC = Object.assign(document.createElement('td'), {
           className: 'mono-cell',
-          textContent: formatLocalDateTime(s.createdAt),
+          textContent: fmtSessionTime(s.createdAt),
         });
         const tdAct = document.createElement('td');
+        tdAct.className = 'col-actions-right';
         const rev = Object.assign(document.createElement('button'), {
           type: 'button',
-          className: 'btn btn-danger-outline btn-sm',
+          className: 'roster-action-link danger',
           textContent: 'Revoke',
         });
         rev.addEventListener('click', async () => {
@@ -1049,8 +1140,25 @@ export async function renderSuperAdminDashboard(container, publicConfig, callbac
       });
       tbl.appendChild(tb);
       sWrap.appendChild(tbl);
-    }
-    sessCard.appendChild(sWrap);
+
+      if (totalSessions > visible.length || showAllSessions) {
+        const toggleBtn = Object.assign(document.createElement('button'), {
+          type: 'button',
+          className: 'roster-action-link',
+          textContent: showAllSessions
+            ? 'Show fewer sessions'
+            : `Show all ${totalSessions} sessions`,
+        });
+        toggleBtn.addEventListener('click', () => {
+          showAllSessions = !showAllSessions;
+          drawSessions();
+        });
+        toggleSessWrap.appendChild(toggleBtn);
+      }
+    };
+
+    drawSessions();
+    sessCard.append(sessHead, sWrap, toggleSessWrap);
 
     subContent.append(usersCard, sessCard);
   }

@@ -499,13 +499,18 @@ export async function retryPendingOutbox(req: AuthenticatedRequest, res: Respons
 }
 
 export async function listActiveSessions(_req: AuthenticatedRequest, res: Response) {
-  const sessions = await prisma.refreshToken.findMany({
-    where: { revoked_at: null, expires_at: { gt: new Date() } },
-    include: { user: { select: { name: true, email: true, role: true } } },
-    orderBy: { created_at: 'desc' },
-    take: 40,
-  });
+  const where = { revoked_at: null, expires_at: { gt: new Date() } };
+  const [totalCount, sessions] = await Promise.all([
+    prisma.refreshToken.count({ where }),
+    prisma.refreshToken.findMany({
+      where,
+      include: { user: { select: { name: true, email: true, role: true } } },
+      orderBy: { created_at: 'desc' },
+      take: 50,
+    }),
+  ]);
   return res.json({
+    totalCount,
     sessions: sessions.map((s) => ({
       id: s.id,
       userId: s.user_id,
