@@ -242,16 +242,13 @@ export function renderPatientSidebarExtras(container, prescriptions, onRefresh) 
     title.textContent = med.medicine;
     const sub = document.createElement('p');
     sub.className = 'sidebar-card-sub';
-    sub.textContent = `${med.dosage} · ${String(med.frequency).replace(/_/g, ' ')}`;
+    sub.textContent = `${med.dosage} · ${String(med.frequency).replace(/_/g, ' ')} · Day ${elapsedDays} of ${totalDays}`;
     const bar = document.createElement('div');
     bar.className = 'sidebar-progress';
     const fill = document.createElement('div');
     fill.className = 'sidebar-progress-fill';
     fill.style.width = `${pct}%`;
     bar.appendChild(fill);
-    const dayLbl = document.createElement('p');
-    dayLbl.className = 'sidebar-card-sub';
-    dayLbl.textContent = `Day ${elapsedDays} of ${totalDays}`;
 
     const btn = document.createElement('button');
     btn.type = 'button';
@@ -276,12 +273,32 @@ export function renderPatientSidebarExtras(container, prescriptions, onRefresh) 
       if (onRefresh) onRefresh();
     });
 
-    medCard.append(eyebrow, title, sub, bar, dayLbl, btn);
+    medCard.append(eyebrow, title, sub, bar, btn);
     container.appendChild(medCard);
   }
 
   const helpCard = document.createElement('div');
   helpCard.className = 'sidebar-urgent-card';
+  const phoneIcon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  phoneIcon.setAttribute('width', '17');
+  phoneIcon.setAttribute('height', '17');
+  phoneIcon.setAttribute('viewBox', '0 0 24 24');
+  phoneIcon.setAttribute('fill', 'none');
+  phoneIcon.setAttribute('stroke', 'currentColor');
+  phoneIcon.setAttribute('stroke-width', '1.9');
+  phoneIcon.setAttribute('stroke-linecap', 'round');
+  phoneIcon.setAttribute('stroke-linejoin', 'round');
+  phoneIcon.setAttribute('class', 'sidebar-urgent-icon');
+  phoneIcon.setAttribute('aria-hidden', 'true');
+  const phonePath = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  phonePath.setAttribute(
+    'd',
+    'M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.12.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.58 2.81.7A2 2 0 0 1 22 16.92z'
+  );
+  phoneIcon.appendChild(phonePath);
+
+  const helpBody = document.createElement('div');
+  helpBody.className = 'sidebar-urgent-body';
   const hTitle = document.createElement('strong');
   hTitle.textContent = 'Need urgent help?';
   const hText = document.createElement('p');
@@ -290,7 +307,8 @@ export function renderPatientSidebarExtras(container, prescriptions, onRefresh) 
   num.className = 'urgent-num';
   num.textContent = '112';
   hText.append(num, document.createTextNode('.'));
-  helpCard.append(hTitle, hText);
+  helpBody.append(hTitle, hText);
+  helpCard.append(phoneIcon, helpBody);
   container.appendChild(helpCard);
 }
 

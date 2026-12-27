@@ -413,9 +413,14 @@ export function initThemeToggle(btnId = 'themeToggleBtn') {
 
   const btn = document.getElementById(btnId);
   if (btn) {
+    const labelEl = btn.querySelector('[data-theme-label]');
     const syncLabel = () => {
       const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
-      btn.textContent = isDark ? 'Light mode' : 'Dark mode';
+      if (labelEl) {
+        labelEl.textContent = isDark ? 'Light' : 'Dark';
+      } else {
+        btn.textContent = isDark ? 'Light mode' : 'Dark mode';
+      }
       btn.setAttribute('aria-pressed', String(isDark));
     };
     syncLabel();
