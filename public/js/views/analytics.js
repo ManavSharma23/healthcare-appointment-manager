@@ -3,12 +3,16 @@ import { animateCountUp, createSkeletonList, showToast } from '../dom.js';
 
 let activeDays = 7;
 
+function formatTzShort(tz) {
+  return tz === 'Asia/Kolkata' ? 'IST' : tz || 'IST';
+}
+
 function buildHorizontalBars(rows, maxVal, toneClass = '') {
   const wrap = document.createElement('div');
   wrap.className = 'stack-xs';
   for (const r of rows) {
     const line = document.createElement('div');
-    line.className = 'hbar-row';
+    line.className = 'hbar-row hbar-row-clean';
     const lbl = document.createElement('span');
     lbl.textContent = r.label;
     const track = document.createElement('div');
@@ -30,38 +34,47 @@ export async function renderAnalyticsDashboard(container, publicConfig, callback
   container.replaceChildren();
   const tz = publicConfig?.clinicTimezone || 'Asia/Kolkata';
 
-  // Header row with 7d / 30d / Export CSV
+  // Header row with 7d / 30d segmented toggle + Export CSV
   const header = document.createElement('header');
-  header.className = 'greeting-row';
+  header.className = 'greeting-row greeting-row-clean';
   const hLeft = document.createElement('div');
   const h1 = document.createElement('h1');
   h1.className = 'greeting-title';
   h1.textContent = 'Insights';
   const sub = document.createElement('p');
   sub.className = 'greeting-sub';
-  sub.textContent = `PulseCare Clinical Platform · ${tz}`;
+  sub.textContent = `Loading ${activeDays}-day clinical summary...`;
   hLeft.append(h1, sub);
 
-  const rangeGroup = document.createElement('div');
-  rangeGroup.className = 'range-btn-group';
+  const rangeControls = document.createElement('div');
+  rangeControls.className = 'insights-header-controls';
+
+  const segGroup = document.createElement('div');
+  segGroup.className = 'segmented-range';
+  segGroup.setAttribute('role', 'group');
+  segGroup.setAttribute('aria-label', 'Date range');
   const btn7 = document.createElement('button');
   btn7.type = 'button';
-  btn7.className = `range-btn ${activeDays === 7 ? 'active' : ''}`;
+  btn7.className = `seg-range-btn ${activeDays === 7 ? 'active' : ''}`;
   btn7.textContent = '7 days';
   const btn30 = document.createElement('button');
   btn30.type = 'button';
-  btn30.className = `range-btn ${activeDays === 30 ? 'active' : ''}`;
+  btn30.className = `seg-range-btn ${activeDays === 30 ? 'active' : ''}`;
   btn30.textContent = '30 days';
+  segGroup.append(btn7, btn30);
+
   const exportBtn = document.createElement('button');
   exportBtn.type = 'button';
   exportBtn.className = 'range-btn';
   exportBtn.textContent = 'Export CSV';
 
   btn7.addEventListener('click', () => {
+    if (activeDays === 7) return;
     activeDays = 7;
     renderAnalyticsDashboard(container, publicConfig, callbacks);
   });
   btn30.addEventListener('click', () => {
+    if (activeDays === 30) return;
     activeDays = 30;
     renderAnalyticsDashboard(container, publicConfig, callbacks);
   });
@@ -72,8 +85,8 @@ export async function renderAnalyticsDashboard(container, publicConfig, callback
     ).catch((e) => showToast(e.message, 'error'))
   );
 
-  rangeGroup.append(btn7, btn30, exportBtn);
-  header.append(hLeft, rangeGroup);
+  rangeControls.append(segGroup, exportBtn);
+  header.append(hLeft, rangeControls);
   container.appendChild(header);
 
   const body = document.createElement('div');
@@ -83,11 +96,12 @@ export async function renderAnalyticsDashboard(container, publicConfig, callback
 
   try {
     const data = await apiFetch(`/analytics/summary?days=${activeDays}`);
+    sub.textContent = `${data.rangeFullLabel || data.rangeLabel} · times in ${formatTzShort(data.timezone || tz)}${data.scopedToDoctor ? '' : ' · clinic-wide'}`;
     body.replaceChildren();
 
-    // 4 KPI Cards with animated count-up
-    const kpiRow = document.createElement('div');
-    kpiRow.className = 'insights-kpi-row';
+    // 1. Unified 4-metric KPI strip
+    const kpiStrip = document.createElement('div');
+    kpiStrip.className = 'insights-kpi-strip';
     [
       ['Total appointments', data.totals.total, '', 'All statuses'],
       [
@@ -102,10 +116,10 @@ export async function renderAnalyticsDashboard(container, publicConfig, callback
         '%',
         `${data.totals.cancelled} of ${data.totals.total}`,
       ],
-      ['Avg slot length', data.totals.avgSlotMinutes, ' min', 'Per appointment'],
+      ['Average slot length', data.totals.avgSlotMinutes, ' min', 'Per appointment'],
     ].forEach(([lbl, rawVal, suffix, note]) => {
-      const c = document.createElement('div');
-      c.className = 'insights-kpi';
+      const cell = document.createElement('div');
+      cell.className = 'insights-kpi-cell';
       const l = document.createElement('span');
       l.className = 'insights-kpi-label';
       l.textContent = lbl;
@@ -115,111 +129,97 @@ export async function renderAnalyticsDashboard(container, publicConfig, callback
       const n = document.createElement('span');
       n.className = 'insights-kpi-sub';
       n.textContent = note;
-      c.append(l, v, n);
-      kpiRow.appendChild(c);
+      cell.append(l, v, n);
+      kpiStrip.appendChild(cell);
     });
-    body.appendChild(kpiRow);
+    body.appendChild(kpiStrip);
 
-    // Main asymmetric grid
-    const grid = document.createElement('div');
-    grid.className = 'insights-grid';
+    // Optional compact Needs Attention strip when held slots exist
+    const attentionItems = data.attention || [];
+    if (attentionItems.length > 0) {
+      const first = attentionItems[0];
+      const attCard = document.createElement('section');
+      attCard.className = 'attention-card attention-strip';
+      const attCopy = document.createElement('div');
+      const atTitle = document.createElement('strong');
+      atTitle.textContent = 'Needs attention: ';
+      const atText = document.createElement('span');
+      atText.textContent =
+        attentionItems.length === 1
+          ? `1 slot is held for ${first.patientName} on ${first.displayTime} and not yet confirmed.`
+          : `${attentionItems.length} slots are held awaiting confirmation — next is ${first.patientName} on ${first.displayTime}.`;
+      attCopy.append(atTitle, atText);
+      attCard.appendChild(attCopy);
 
-    // LEFT COLUMN
-    const leftCol = document.createElement('div');
-    leftCol.className = 'stack-md';
-
-    // Volume bar chart card
-    const chartCard = document.createElement('section');
-    chartCard.className = 'card stack-sm';
-    const cHead = document.createElement('div');
-    cHead.className = 'list-card-top';
-    const ct = document.createElement('h3');
-    ct.textContent = `${data.days}-day appointment volume`;
-    const rLbl = document.createElement('span');
-    rLbl.className = 'meta-line';
-    rLbl.textContent = data.rangeLabel || data.timezone;
-    cHead.append(ct, rLbl);
-
-    const bars = document.createElement('div');
-    bars.className = `insights-bar-chart ${data.days === 30 ? 'cols-30' : ''}`;
-    const maxCount = Math.max(1, ...data.dailyVolume.map((d) => d.count));
-    for (const d of data.dailyVolume) {
-      const col = document.createElement('div');
-      col.className = 'insights-bar-col';
-      if (data.days === 7 || d.count > 0) {
-        const val = document.createElement('span');
-        val.className = 'insights-bar-val';
-        val.textContent = String(d.count);
-        col.appendChild(val);
+      if (callbacks?.onOpenAgenda) {
+        const goBtn = document.createElement('button');
+        goBtn.type = 'button';
+        goBtn.className = 'btn btn-primary btn-sm';
+        goBtn.textContent = 'Open in agenda →';
+        goBtn.addEventListener('click', () =>
+          callbacks.onOpenAgenda({ focusAppointmentId: first.id })
+        );
+        attCard.appendChild(goBtn);
       }
-      const track = document.createElement('div');
-      track.className = 'insights-bar-track';
-      const fill = document.createElement('div');
-      fill.className = 'insights-bar-fill';
-      fill.style.height = d.count === 0 ? '0%' : `${Math.round((d.count / maxCount) * 100)}%`;
-      fill.title = `${d.label}: ${d.count}`;
-      track.appendChild(fill);
-      col.appendChild(track);
-
-      if (data.days === 7) {
-        const lbl = document.createElement('span');
-        lbl.className = 'insights-bar-lbl';
-        lbl.textContent = d.label;
-        col.appendChild(lbl);
-      }
-      bars.appendChild(col);
+      body.appendChild(attCard);
     }
-    chartCard.append(cHead, bars);
-    leftCol.appendChild(chartCard);
 
-    // Bottom 2-card split: (Demand + Busiest start times) | (Status breakdown)
-    const split = document.createElement('div');
-    split.className = 'two-col';
+    // 2. Main asymmetric row: Appointments per day + Combined Status & Triage urgency panel
+    const mainRow = document.createElement('div');
+    mainRow.className = 'insights-grid insights-grid-equal';
 
-    const demandCard = document.createElement('section');
-    demandCard.className = 'card stack-md';
-    const dSec = document.createElement('div');
-    dSec.className = 'stack-xs';
-    const dt = document.createElement('h3');
-    dt.textContent = 'Demand by specialisation';
-    dSec.appendChild(dt);
-    const specRows = (data.specializationDemand || []).map((s) => ({
-      label: s.specialisation,
-      count: s.count,
-    }));
-    dSec.appendChild(
-      specRows.length
-        ? buildHorizontalBars(specRows, Math.max(...specRows.map((r) => r.count)))
-        : Object.assign(document.createElement('p'), {
-            className: 'muted',
-            textContent: 'No appointments yet.',
-          })
-    );
+    const chartCard = document.createElement('section');
+    chartCard.className = 'card insights-chart-card stack-sm';
+    const ct = document.createElement('h3');
+    ct.textContent = 'Appointments per day';
+    chartCard.appendChild(ct);
 
-    const bSec = document.createElement('div');
-    bSec.className = 'stack-xs';
-    const bt = document.createElement('h3');
-    bt.textContent = 'Busiest start times';
-    bSec.appendChild(bt);
-    const timeRows = (data.busiestTimes || []).map((t) => ({
-      label: t.time,
-      count: t.count,
-    }));
-    bSec.appendChild(
-      timeRows.length
-        ? buildHorizontalBars(timeRows, Math.max(...timeRows.map((r) => r.count)))
-        : Object.assign(document.createElement('p'), {
-            className: 'muted',
-            textContent: 'No data yet.',
-          })
-    );
-    demandCard.append(dSec, bSec);
+    const chartOuter = document.createElement('div');
+    chartOuter.className = 'insights-baseline-wrap';
 
-    const statusCard = document.createElement('section');
-    statusCard.className = 'card stack-xs';
+    const barsRow = document.createElement('div');
+    barsRow.className = `insights-bar-chart-clean ${data.days === 30 ? 'cols-30' : ''}`;
+    const maxCount = Math.max(1, ...data.dailyVolume.map((d) => d.count));
+
+    const labelsRow = document.createElement('div');
+    labelsRow.className = `insights-bar-labels ${data.days === 30 ? 'cols-30' : ''}`;
+
+    data.dailyVolume.forEach((d, idx) => {
+      const col = document.createElement('div');
+      col.className = 'insights-clean-col';
+      const val = document.createElement('span');
+      val.className = `insights-clean-val ${d.count > 0 ? 'has-val' : ''}`;
+      val.textContent = data.days === 7 || d.count > 0 ? String(d.count) : '';
+
+      const bar = document.createElement('div');
+      bar.className = 'insights-clean-bar';
+      const pxHeight = d.count === 0 ? 0 : Math.max(16, Math.round((d.count / maxCount) * 184));
+      bar.style.height = `${pxHeight}px`;
+      bar.style.setProperty('--bar-delay', `${idx * 24}ms`);
+      bar.title = `${d.label}: ${d.count}`;
+      col.append(val, bar);
+      barsRow.appendChild(col);
+
+      const lbl = document.createElement('span');
+      lbl.className = 'insights-clean-lbl';
+      if (data.days === 7 || idx === 0 || idx === data.dailyVolume.length - 1 || idx % 5 === 0) {
+        lbl.textContent = d.label;
+      }
+      labelsRow.appendChild(lbl);
+    });
+
+    chartOuter.append(barsRow, labelsRow);
+    chartCard.appendChild(chartOuter);
+
+    // Combined Status + Triage Urgency Panel
+    const statusUrgencyCard = document.createElement('section');
+    statusUrgencyCard.className = 'card stack-md';
+
+    const statusSec = document.createElement('div');
+    statusSec.className = 'stack-xs';
     const st = document.createElement('h3');
-    st.textContent = 'Status breakdown';
-    statusCard.appendChild(st);
+    st.textContent = 'Status';
+    statusSec.appendChild(st);
     const sb = data.statusBreakdown || {
       completed: data.totals.completed,
       confirmed: data.totals.confirmed,
@@ -227,60 +227,81 @@ export async function renderAnalyticsDashboard(container, publicConfig, callback
       cancelled: data.totals.cancelled,
     };
     const statusRows = [
-      { label: 'Completed', count: sb.completed },
       { label: 'Confirmed', count: sb.confirmed },
+      { label: 'Completed', count: sb.completed },
       { label: 'Held', count: sb.held },
       { label: 'Cancelled', count: sb.cancelled },
     ];
-    statusCard.appendChild(
+    statusSec.appendChild(
       buildHorizontalBars(statusRows, Math.max(1, ...statusRows.map((r) => r.count)))
     );
 
-    split.append(demandCard, statusCard);
-    leftCol.appendChild(split);
-
-    // RIGHT COLUMN: Needs attention + Triage urgency + Summary source
-    const rightCol = document.createElement('div');
-    rightCol.className = 'patient-right-col';
-
-    const attentionItems = data.attention || [];
-    if (attentionItems.length > 0) {
-      const first = attentionItems[0];
-      const attCard = document.createElement('section');
-      attCard.className = 'attention-card';
-      const atTitle = document.createElement('h3');
-      atTitle.textContent = 'Needs attention';
-      const atText = document.createElement('p');
-      atText.textContent =
-        attentionItems.length === 1
-          ? `1 slot is held for ${first.patientName} on ${first.displayTime} and not yet confirmed.`
-          : `${attentionItems.length} slots are held awaiting confirmation — next is ${first.patientName} on ${first.displayTime}.`;
-      attCard.append(atTitle, atText);
-
-      if (callbacks?.onOpenAgenda) {
-        const goBtn = document.createElement('button');
-        goBtn.type = 'button';
-        goBtn.className = 'btn btn-primary btn-block';
-        goBtn.textContent = 'Open in agenda →';
-        goBtn.addEventListener('click', () =>
-          callbacks.onOpenAgenda({ focusAppointmentId: first.id })
-        );
-        attCard.appendChild(goBtn);
-      }
-      rightCol.appendChild(attCard);
-    }
-
-    const urgencyCard = document.createElement('section');
-    urgencyCard.className = 'card stack-xs';
+    const urgencySec = document.createElement('div');
+    urgencySec.className = 'insights-panel-divider stack-xs';
     const ut = document.createElement('h3');
     ut.textContent = 'Triage urgency';
-    urgencyCard.appendChild(ut);
+    urgencySec.appendChild(ut);
     const uRows = [
       { label: 'High', count: data.triageUrgency.High || 0, tone: 'danger' },
       { label: 'Medium', count: data.triageUrgency.Medium || 0, tone: 'amber' },
       { label: 'Low', count: data.triageUrgency.Low || 0, tone: '' },
     ];
-    urgencyCard.appendChild(buildHorizontalBars(uRows, Math.max(1, ...uRows.map((r) => r.count))));
+    urgencySec.appendChild(buildHorizontalBars(uRows, Math.max(1, ...uRows.map((r) => r.count))));
+
+    statusUrgencyCard.append(statusSec, urgencySec);
+    mainRow.append(chartCard, statusUrgencyCard);
+    body.appendChild(mainRow);
+
+    // 3. Bottom 3-column row: Demand by speciality | Busiest start times | Summary source
+    const bottomRow = document.createElement('div');
+    bottomRow.className = 'insights-bottom-row';
+
+    const specCard = document.createElement('section');
+    specCard.className = 'card stack-xs';
+    const dt = document.createElement('h3');
+    dt.textContent = 'Demand by speciality';
+    specCard.appendChild(dt);
+    const specRows = (data.specializationDemand || []).map((s) => ({
+      label: s.specialisation,
+      count: s.count,
+    }));
+    specCard.appendChild(
+      specRows.length
+        ? buildHorizontalBars(specRows, Math.max(1, ...specRows.map((r) => r.count)))
+        : Object.assign(document.createElement('p'), {
+            className: 'muted',
+            textContent: 'No appointments in this range.',
+          })
+    );
+
+    const busiestCard = document.createElement('section');
+    busiestCard.className = 'card stack-xs';
+    const bt = document.createElement('h3');
+    bt.textContent = 'Busiest start times';
+    busiestCard.appendChild(bt);
+    const times = data.busiestTimes || [];
+    if (!times.length) {
+      busiestCard.appendChild(
+        Object.assign(document.createElement('p'), {
+          className: 'muted',
+          textContent: 'No start times recorded in this range.',
+        })
+      );
+    } else {
+      const tList = document.createElement('div');
+      tList.className = 'busiest-list';
+      times.forEach((t) => {
+        const row = document.createElement('div');
+        row.className = 'busiest-row';
+        const tm = document.createElement('span');
+        tm.textContent = t.time;
+        const cnt = document.createElement('strong');
+        cnt.textContent = `${t.count} visit${t.count === 1 ? '' : 's'}`;
+        row.append(tm, cnt);
+        tList.appendChild(row);
+      });
+      busiestCard.appendChild(tList);
+    }
 
     const srcCard = document.createElement('section');
     srcCard.className = 'card stack-xs';
@@ -288,14 +309,13 @@ export async function renderAnalyticsDashboard(container, publicConfig, callback
     srct.textContent = 'Summary source';
     srcCard.appendChild(srct);
     const sRows = [
-      { label: 'LLM-generated', count: data.aiSources.llm || 0 },
       { label: 'Rules fallback', count: data.aiSources.rules || 0 },
+      { label: 'LLM-generated', count: data.aiSources.llm || 0 },
     ];
     srcCard.appendChild(buildHorizontalBars(sRows, Math.max(1, ...sRows.map((r) => r.count))));
 
-    rightCol.append(urgencyCard, srcCard);
-    grid.append(leftCol, rightCol);
-    body.appendChild(grid);
+    bottomRow.append(specCard, busiestCard, srcCard);
+    body.appendChild(bottomRow);
   } catch (err) {
     body.replaceChildren();
     showToast(err.message, 'error');

@@ -1,4 +1,5 @@
 import { Request, Response } from 'express';
+import { AuthenticatedRequest } from '../middleware/authMiddleware';
 import { prisma } from '../db/prisma';
 import { env, isGoogleCalendarConfigured, isSmtpConfigured } from '../config/env';
 import { expireHeldSlots } from '../services/bookingService';
@@ -66,16 +67,25 @@ export async function publicConfig(_req: Request, res: Response) {
  * Aggregate, non-PII analytics snapshot for the Insights workspace (admin/doctor only).
  * Supports ?days=7|30 and ?format=csv. All numbers are computed dynamically from PostgreSQL.
  */
-export async function getAnalyticsSummary(req: Request, res: Response) {
+export async function getAnalyticsSummary(req: AuthenticatedRequest, res: Response) {
   const tz = env.CLINIC_TIMEZONE;
   const days = Number(req.query.days) === 30 ? 30 : 7;
   const nowInTz = DateTime.now().setZone(tz);
   const rangeStartDt = nowInTz.minus({ days: days - 1 }).startOf('day');
   const rangeStart = rangeStartDt.toUTC().toJSDate();
+  const rangeEnd = nowInTz.endOf('day').toUTC().toJSDate();
 
-  const [appointments, symptomForms, doctors] = await Promise.all([
+  const isDoctor = req.user?.role === 'doctor';
+  const doctorScope = isDoctor && req.user?.userId ? { doctor_id: req.user.userId } : {};
+  const windowWhere = {
+    deleted_at: null,
+    slot_start: { gte: rangeStart, lte: rangeEnd },
+    ...doctorScope,
+  };
+
+  const [appointments, symptomForms, heldAttention, doctors] = await Promise.all([
     prisma.appointment.findMany({
-      where: { deleted_at: null },
+      where: windowWhere,
       select: {
         id: true,
         slot_start: true,
@@ -88,10 +98,26 @@ export async function getAnalyticsSummary(req: Request, res: Response) {
       orderBy: { slot_start: 'asc' },
     }),
     prisma.symptomForm.findMany({
+      where: { appointment: windowWhere },
       select: { ai_summary: true, ai_source: true },
     }),
+    prisma.appointment.findMany({
+      where: { deleted_at: null, status: 'held', ...doctorScope },
+      select: {
+        id: true,
+        slot_start: true,
+        patient: { select: { name: true } },
+        doctor: { select: { name: true } },
+      },
+      orderBy: { slot_start: 'asc' },
+      take: 5,
+    }),
     prisma.user.findMany({
-      where: { role: 'doctor', deleted_at: null },
+      where: {
+        role: 'doctor',
+        deleted_at: null,
+        ...(isDoctor && req.user?.userId ? { id: req.user.userId } : {}),
+      },
       select: {
         id: true,
         name: true,
@@ -152,13 +178,12 @@ export async function getAnalyticsSummary(req: Request, res: Response) {
       label: days === 7 ? day.toFormat('ccc d') : day.toFormat('d MMM'),
       subLabel: day.toFormat('ccc'),
       date: day.toFormat('yyyy-LL-dd'),
-      count: appointments.filter(
-        (a) => a.slot_start >= start && a.slot_start <= end && a.slot_start >= rangeStart
-      ).length,
+      count: appointments.filter((a) => a.slot_start >= start && a.slot_start <= end).length,
     });
   }
 
   const rangeLabel = `${rangeStartDt.toFormat('d MMM')}–${nowInTz.toFormat('d MMM')}`;
+  const rangeFullLabel = `${rangeStartDt.toFormat('d MMM')} to ${nowInTz.toFormat('d MMM yyyy')}`;
 
   const specCounts = new Map<string, number>();
   const timeCounts = new Map<string, number>();
@@ -187,24 +212,23 @@ export async function getAnalyticsSummary(req: Request, res: Response) {
     sourceCounts[f.ai_source] = (sourceCounts[f.ai_source] || 0) + 1;
   }
 
-  const attention = appointments
-    .filter((a) => a.status === 'held')
-    .slice(0, 5)
-    .map((a) => {
-      const dt = DateTime.fromJSDate(a.slot_start).setZone(tz);
-      return {
-        id: a.id,
-        patientName: a.patient.name,
-        doctorName: formatDoctorDisplayName(a.doctor.name),
-        date: dt.toFormat('yyyy-LL-dd'),
-        displayTime: `${dt.toFormat('d MMM')} at ${dt.toFormat('HH:mm')}`,
-      };
-    });
+  const attention = heldAttention.map((a) => {
+    const dt = DateTime.fromJSDate(a.slot_start).setZone(tz);
+    return {
+      id: a.id,
+      patientName: a.patient.name,
+      doctorName: formatDoctorDisplayName(a.doctor.name),
+      date: dt.toFormat('yyyy-LL-dd'),
+      displayTime: `${dt.toFormat('d MMM')} at ${dt.toFormat('HH:mm')}`,
+    };
+  });
 
   return res.json({
     timezone: tz,
+    scopedToDoctor: isDoctor,
     days,
     rangeLabel,
+    rangeFullLabel,
     totals: {
       total,
       confirmed,
