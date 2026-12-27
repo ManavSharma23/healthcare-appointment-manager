@@ -9365,6 +9365,285 @@ button:disabled[title] {
   .date-strip-row {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
+
+  .vitals-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* ============================================================================
+   Doctor Agenda Clean Hairline Redesign (No Boxes-Inside-Boxes)
+   ============================================================================ */
+.sidebar-meta-block {
+  display: flex;
+  flex-direction: column;
+  gap: 0.18rem;
+  padding: 0.65rem 0.25rem;
+  border-top: 1px solid var(--sidebar-border);
+}
+
+.agenda-card-row.agenda-card-clean {
+  border: none;
+  border-top: 1px solid var(--border);
+  border-radius: 0;
+  padding: 1.05rem 0 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.agenda-patient-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  padding-bottom: 0.95rem;
+}
+
+.avatar-doc-soft {
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  color: var(--text);
+}
+
+.agenda-status-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #15803d;
+}
+
+[data-theme='dark'] .agenda-status-inline {
+  color: #4ade80;
+}
+
+.agenda-status-inline.status-confirmed {
+  color: var(--primary);
+}
+
+.agenda-status-inline.status-held {
+  color: #d97706;
+}
+
+.agenda-status-inline.status-cancelled,
+.agenda-status-inline.status-no_show {
+  color: var(--danger);
+}
+
+.doc-section {
+  border-top: 1px solid var(--border);
+  padding: 0.95rem 0;
+}
+
+.doc-section-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.doc-section-title {
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.doc-intake-raw {
+  margin: 0.1rem 0 0;
+  font-size: 0.88rem;
+  color: var(--text);
+  line-height: 1.48;
+}
+
+.urgency-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.36rem;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #b45309;
+}
+
+[data-theme='dark'] .urgency-inline {
+  color: #fbbf24;
+}
+
+.urgency-inline.urgency-high {
+  color: var(--danger);
+}
+
+.urgency-inline.urgency-low {
+  color: var(--primary);
+}
+
+.doc-agenda-form {
+  display: flex;
+  flex-direction: column;
+}
+
+.vital-field {
+  display: flex;
+  flex-direction: column;
+}
+
+.doc-notes-label-wrap {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+
+.template-select {
+  min-height: 32px;
+  padding: 0.25rem 0.65rem;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    border-color 160ms ease,
+    background-color 160ms ease;
+}
+
+.template-select:hover {
+  border-color: var(--primary);
+  background: var(--surface-alt);
+}
+
+.diag-pills-row {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+  margin-top: 0.2rem;
+}
+
+.diag-prefix {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  margin-right: 0.15rem;
+}
+
+.diag-pill {
+  padding: 0.32rem 0.68rem;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 0.76rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    transform 150ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 150ms ease,
+    border-color 150ms ease,
+    color 150ms ease;
+}
+
+.diag-pill:hover {
+  border-color: var(--primary);
+  transform: translateY(-1px);
+}
+
+.diag-pill.active {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #ffffff;
+}
+
+[data-theme='dark'] .diag-pill.active {
+  color: #071936;
+}
+
+.rx-remove-link {
+  border: none;
+  background: transparent;
+  padding: 0.45rem 0.35rem;
+  min-height: 42px;
+  color: var(--danger);
+  font-family: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: opacity 150ms ease;
+}
+
+.rx-remove-link:hover {
+  opacity: 0.75;
+  text-decoration: underline;
+}
+
+.rx-add-link {
+  border: none;
+  background: transparent;
+  padding: 0.25rem 0;
+  color: var(--primary);
+  font-family: inherit;
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: opacity 150ms ease;
+}
+
+.rx-add-link:hover {
+  opacity: 0.8;
+  text-decoration: underline;
+}
+
+.doc-card-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  border-top: 1px solid var(--border);
+  padding-top: 0.95rem;
+}
+
+.next-agenda-compact {
+  padding: 1rem 1.15rem;
+}
+
+.next-agenda-title {
+  font-size: 1.08rem;
+  font-weight: 800;
+  color: var(--text);
+}
+
+.snapshot-row-wrap {
+  align-items: flex-start;
+}
+
+.snapshot-row-wrap strong {
+  max-width: 66%;
+  word-break: break-word;
+  line-height: 1.38;
+}
+
+.text-link-primary {
+  align-self: flex-start;
+  border: none;
+  background: transparent;
+  padding: 0;
+  color: var(--primary);
+  font-family: inherit;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 150ms ease;
+}
+
+.text-link-primary:hover {
+  text-decoration: underline;
+  transform: translateX(2px);
 }
 
 @media (prefers-reduced-motion: reduce) {

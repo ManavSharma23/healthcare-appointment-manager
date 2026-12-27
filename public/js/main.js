@@ -320,6 +320,15 @@ function renderAppShell(initialTab) {
   const appShell = document.getElementById('appShell');
   appShell.classList.remove('hidden');
   document.documentElement.setAttribute('data-role', user.role);
+  const searchLabel = document.querySelector('#cmdKBtn span');
+  if (searchLabel) {
+    searchLabel.textContent =
+      user.role === 'doctor'
+        ? 'Search patients, visits, prescriptions...'
+        : user.role === 'admin'
+          ? 'Search clinicians, audit logs, sessions...'
+          : 'Search doctors, visits, prescriptions...';
+  }
 
   const urlZoom = new URLSearchParams(window.location.search).get('zoom') === '1';
   const storedZoom = sessionStorage.getItem('pulsecare_zoom_role');

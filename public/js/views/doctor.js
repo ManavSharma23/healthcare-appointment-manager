@@ -170,9 +170,10 @@ function splitDateParts(iso, timezone) {
 export function renderDoctorSidebarExtras(container, info) {
   container.replaceChildren();
   const tz = info?.timezone || 'Asia/Kolkata';
+  const tzShort = tz === 'Asia/Kolkata' ? 'IST' : tz;
 
   const todayCard = document.createElement('div');
-  todayCard.className = 'sidebar-card';
+  todayCard.className = 'sidebar-meta-block';
   const todayLabel = document.createElement('span');
   todayLabel.className = 'sidebar-card-eyebrow';
   const nowParts = splitDateParts(new Date().toISOString(), tz);
@@ -183,7 +184,7 @@ export function renderDoctorSidebarExtras(container, info) {
   const todayCount = info?.todayCount || 0;
   todayTitle.textContent =
     todayCount === 0
-      ? 'No appointments listed'
+      ? 'No appointments'
       : `${todayCount} appointment${todayCount === 1 ? '' : 's'} today`;
 
   todayCard.append(todayLabel, todayTitle);
@@ -195,7 +196,7 @@ export function renderDoctorSidebarExtras(container, info) {
   }
 
   const hoursCard = document.createElement('div');
-  hoursCard.className = 'sidebar-card';
+  hoursCard.className = 'sidebar-meta-block';
   const hEyebrow = document.createElement('span');
   hEyebrow.className = 'sidebar-card-eyebrow';
   hEyebrow.textContent = 'Clinic hours';
@@ -207,12 +208,9 @@ export function renderDoctorSidebarExtras(container, info) {
   hSub.className = 'sidebar-card-sub';
   hSub.textContent =
     info?.breakStart && info?.breakEnd
-      ? `Break ${info.breakStart}–${info.breakEnd}`
-      : 'Continuous shift';
-  const hTz = document.createElement('p');
-  hTz.className = 'sidebar-card-sub';
-  hTz.textContent = tz;
-  hoursCard.append(hEyebrow, hTitle, hSub, hTz);
+      ? `Break ${info.breakStart}–${info.breakEnd} · ${tzShort}`
+      : `Continuous shift · ${tzShort}`;
+  hoursCard.append(hEyebrow, hTitle, hSub);
 
   container.append(todayCard, hoursCard);
 }
@@ -288,19 +286,16 @@ export async function renderDoctorDashboard(container, publicConfig, callbacks, 
   container.replaceChildren();
 
   const header = document.createElement('header');
-  header.className = 'greeting-row';
+  header.className = 'greeting-row greeting-row-clean';
   const hLeft = document.createElement('div');
   const h1 = document.createElement('h1');
   h1.className = 'greeting-title';
   h1.textContent = 'Doctor Agenda';
   const sub = document.createElement('p');
   sub.className = 'greeting-sub';
-  sub.textContent = 'Review intake summaries, submit clinical notes, and manage prescriptions.';
+  sub.textContent = 'Loading agenda summary...';
   hLeft.append(h1, sub);
-  const pill = document.createElement('span');
-  pill.className = 'clinic-pill';
-  pill.textContent = `PulseCare Clinical Platform · ${doctorProfile?.timezone || tz}`;
-  header.append(hLeft, pill);
+  header.append(hLeft);
   container.appendChild(header);
 
   const grid = document.createElement('div');
@@ -379,62 +374,58 @@ export async function renderDoctorDashboard(container, publicConfig, callbacks, 
     }
   }
 
+  function syncOverviewSummary(allAppts) {
+    const upcomingCount = allAppts.filter(
+      (a) => a.status === 'confirmed' || a.status === 'held'
+    ).length;
+    const completedCount = allAppts.filter((a) => a.status === 'completed').length;
+    const heldCount = allAppts.filter((a) => a.status === 'held').length;
+    const cancelledCount = allAppts.filter((a) => a.status === 'cancelled').length;
+    const upLabel =
+      upcomingCount === 0
+        ? 'No upcoming visits'
+        : `${upcomingCount} upcoming visit${upcomingCount === 1 ? '' : 's'}`;
+    sub.textContent = `${upLabel}. ${completedCount} completed, ${heldCount} held, ${cancelledCount} cancelled.`;
+  }
+
   function renderRightCol(allAppts) {
     rightCol.replaceChildren();
     const nextAppt = allAppts.find((a) => a.status === 'confirmed' || a.status === 'held') || null;
 
     const hero = document.createElement('section');
-    hero.className = 'next-visit-hero';
+    hero.className = 'card next-agenda-compact stack-xs';
     const top = document.createElement('div');
     top.className = 'list-card-top';
     const eye = document.createElement('span');
-    eye.className = 'next-visit-eyebrow';
-    eye.textContent = 'NEXT ON AGENDA';
+    eye.className = 'next-visit-card-eyebrow';
+    eye.textContent = 'Next on agenda';
     top.appendChild(eye);
     if (nextAppt) {
-      const b = document.createElement('span');
-      b.className = 'badge badge-glass';
-      b.textContent = nextAppt.status.toUpperCase();
-      top.appendChild(b);
+      const statusInline = document.createElement('span');
+      statusInline.className = `agenda-status-inline status-${nextAppt.status}`;
+      const dot = document.createElement('span');
+      dot.className = 'status-dot-inline';
+      dot.setAttribute('aria-hidden', 'true');
+      const lbl = nextAppt.status.charAt(0).toUpperCase() + nextAppt.status.slice(1).toLowerCase();
+      statusInline.append(dot, document.createTextNode(lbl));
+      top.appendChild(statusInline);
       const p = splitDateParts(nextAppt.slot_start, nextAppt.timezone || tz);
-      const dt = document.createElement('p');
-      dt.className = 'next-visit-date';
+      const dt = document.createElement('strong');
+      dt.className = 'next-agenda-title';
       dt.textContent = `${p.weekday}, ${p.day} ${p.month} · ${p.time}`;
       const subDoc = document.createElement('p');
-      subDoc.className = 'next-visit-doc';
+      subDoc.className = 'muted';
       subDoc.textContent = `${nextAppt.patient_name} · ${nextAppt.status === 'held' ? 'awaiting confirmation' : 'confirmed visit'}`;
       hero.append(top, dt, subDoc);
     } else {
-      const dt = document.createElement('p');
-      dt.className = 'next-visit-date';
+      const dt = document.createElement('strong');
+      dt.className = 'next-agenda-title';
       dt.textContent = 'Clear schedule';
       const subDoc = document.createElement('p');
-      subDoc.className = 'next-visit-doc';
+      subDoc.className = 'muted';
       subDoc.textContent = 'No upcoming holds or confirmed visits.';
       hero.append(top, dt, subDoc);
     }
-
-    const ovCard = document.createElement('section');
-    ovCard.className = 'card';
-    const ovTitle = document.createElement('h3');
-    ovTitle.textContent = 'Overview';
-    const ovGrid = document.createElement('div');
-    ovGrid.className = 'overview-mini-grid';
-    [
-      ['Completed', allAppts.filter((a) => a.status === 'completed').length],
-      ['Held', allAppts.filter((a) => a.status === 'held').length],
-      ['Cancelled', allAppts.filter((a) => a.status === 'cancelled').length],
-    ].forEach(([lbl, count]) => {
-      const box = document.createElement('div');
-      box.className = 'overview-stat';
-      const v = document.createElement('strong');
-      v.textContent = String(count);
-      const l = document.createElement('span');
-      l.textContent = lbl;
-      box.append(v, l);
-      ovGrid.appendChild(box);
-    });
-    ovCard.append(ovTitle, ovGrid);
 
     const snapCard = document.createElement('section');
     snapCard.className = 'card stack-xs';
@@ -455,11 +446,11 @@ export async function renderDoctorDashboard(container, publicConfig, callbacks, 
       [
         ['Name', active.patient_name],
         ['Last visit', `${p.day} ${p.month} ${p.year}`],
-        ['Reason', reason.length > 36 ? `${reason.slice(0, 36)}…` : reason],
+        ['Reason', reason],
         ['Prescription', firstRx],
       ].forEach(([k, v]) => {
         const r = document.createElement('div');
-        r.className = 'snapshot-row';
+        r.className = 'snapshot-row snapshot-row-wrap';
         const ks = document.createElement('span');
         ks.textContent = k;
         const vs = document.createElement('strong');
@@ -470,8 +461,8 @@ export async function renderDoctorDashboard(container, publicConfig, callbacks, 
 
       const histBtn = document.createElement('button');
       histBtn.type = 'button';
-      histBtn.className = 'btn btn-secondary btn-sm btn-block';
-      histBtn.style.marginTop = '0.5rem';
+      histBtn.className = 'text-link-primary';
+      histBtn.style.marginTop = '0.35rem';
       histBtn.textContent = 'View full patient history →';
       histBtn.addEventListener('click', () =>
         openPatientHistoryDrawer(active.patient_email, active.patient_name, tz)
@@ -484,7 +475,7 @@ export async function renderDoctorDashboard(container, publicConfig, callbacks, 
       snapCard.appendChild(p);
     }
 
-    rightCol.append(hero, ovCard, snapCard);
+    rightCol.append(hero, snapCard);
   }
 
   function renderWeekView(appts) {
@@ -579,23 +570,15 @@ export async function renderDoctorDashboard(container, publicConfig, callbacks, 
       const p = splitDateParts(a.slot_start, a.timezone || tz);
 
       const card = document.createElement('article');
-      card.className = `agenda-card-row ${isExpanded ? 'expanded' : 'collapsed'}`;
+      card.className = `agenda-card-row ${isExpanded ? 'expanded agenda-card-clean' : 'collapsed'}`;
 
       const head = document.createElement('div');
-      head.className = 'agenda-head';
+      head.className = 'agenda-patient-head';
       const headLeft = document.createElement('div');
       headLeft.className = 'agenda-head-left';
 
-      const dateCol = document.createElement('div');
-      dateCol.className = 'date-pill-col';
-      const dDay = document.createElement('strong');
-      dDay.textContent = p.day;
-      const dMon = document.createElement('span');
-      dMon.textContent = p.month;
-      dateCol.append(dDay, dMon);
-
       const av = document.createElement('span');
-      av.className = 'avatar-square tone-2';
+      av.className = 'avatar-circle avatar-doc-soft';
       av.textContent = getInitials(a.patient_name);
 
       const info = document.createElement('div');
@@ -603,14 +586,19 @@ export async function renderDoctorDashboard(container, publicConfig, callbacks, 
       pName.textContent = a.patient_name;
       const meta = document.createElement('div');
       meta.className = 'meta-line';
-      meta.textContent = `${a.patient_email} · ${p.time}${p.year && p.year !== '2026' ? ` · ${p.year}` : ''}`;
+      meta.textContent = `${p.day} ${p.month}${p.year && p.year !== '2026' ? ` ${p.year}` : ''}, ${p.time} · ${a.patient_email}`;
       info.append(pName, meta);
-      headLeft.append(dateCol, av, info);
+      headLeft.append(av, info);
 
-      const statusBadge = document.createElement('span');
-      statusBadge.className = `badge status-${a.status}`;
-      statusBadge.textContent = a.status.replace(/_/g, ' ').toUpperCase();
-      head.append(headLeft, statusBadge);
+      const statusInline = document.createElement('span');
+      statusInline.className = `agenda-status-inline status-${a.status}`;
+      const stDot = document.createElement('span');
+      stDot.className = 'status-dot-inline';
+      stDot.setAttribute('aria-hidden', 'true');
+      const cleanStatus = String(a.status || '').replace(/_/g, ' ');
+      const statusText = cleanStatus.charAt(0).toUpperCase() + cleanStatus.slice(1).toLowerCase();
+      statusInline.append(stDot, document.createTextNode(statusText));
+      head.append(headLeft, statusInline);
       card.appendChild(head);
 
       if (!isExpanded) {
@@ -624,8 +612,8 @@ export async function renderDoctorDashboard(container, publicConfig, callbacks, 
       }
 
       if (a.symptom_summary || (a.patient_allergies && a.patient_allergies.length)) {
-        const box = document.createElement('div');
-        box.className = 'intake-box stack-xs';
+        const intakeSec = document.createElement('div');
+        intakeSec.className = 'doc-section stack-xs';
         if (a.patient_allergies?.length || a.patient_conditions?.length) {
           const alBox = document.createElement('div');
           alBox.className = 'warning-box';
@@ -635,35 +623,39 @@ export async function renderDoctorDashboard(container, publicConfig, callbacks, 
           if (a.patient_conditions?.length)
             parts.push(`Conditions: ${a.patient_conditions.join(', ')}`);
           alBox.textContent = parts.join(' · ');
-          box.appendChild(alBox);
+          intakeSec.appendChild(alBox);
         }
         if (a.symptom_summary) {
           const top = document.createElement('div');
-          top.className = 'list-card-top';
+          top.className = 'doc-section-head';
           const lbl = document.createElement('strong');
-          lbl.textContent = 'Patient symptoms & intake summary';
+          lbl.className = 'doc-section-title';
+          lbl.textContent = 'Symptoms and intake';
           const urgency = a.symptom_summary.ai_summary?.urgency;
           top.appendChild(lbl);
           if (urgency) {
-            const uBadge = document.createElement('span');
-            uBadge.className =
-              urgency === 'High'
-                ? 'badge status-cancelled'
-                : urgency === 'Medium'
-                  ? 'badge badge-amber'
-                  : 'badge badge-teal';
-            uBadge.textContent = `URGENCY: ${urgency.toUpperCase()}`;
-            top.appendChild(uBadge);
+            const uWrap = document.createElement('span');
+            uWrap.className = `urgency-inline urgency-${String(urgency).toLowerCase()}`;
+            const uDot = document.createElement('span');
+            uDot.className = 'status-dot-inline';
+            uDot.setAttribute('aria-hidden', 'true');
+            uWrap.append(
+              uDot,
+              document.createTextNode(
+                `${urgency.charAt(0).toUpperCase() + urgency.slice(1).toLowerCase()} urgency`
+              )
+            );
+            top.appendChild(uWrap);
           }
           const raw = document.createElement('p');
-          raw.style.margin = '0';
+          raw.className = 'doc-intake-raw';
           raw.textContent = a.symptom_summary.symptoms;
-          box.append(top, raw);
+          intakeSec.append(top, raw);
           if (a.symptom_summary.ai_summary?.chief_complaint) {
             const synth = document.createElement('p');
             synth.className = 'muted';
             synth.textContent = `Summary: ${a.symptom_summary.ai_summary.chief_complaint}`;
-            box.appendChild(synth);
+            intakeSec.appendChild(synth);
           }
           const srcLine = document.createElement('span');
           srcLine.className = 'meta-line';
@@ -671,35 +663,77 @@ export async function renderDoctorDashboard(container, publicConfig, callbacks, 
             a.symptom_summary.ai_source === 'llm'
               ? 'AI-generated summary · not medical advice'
               : 'Rules-based fallback';
-          box.appendChild(srcLine);
+          intakeSec.appendChild(srcLine);
         }
-        card.appendChild(box);
+        card.appendChild(intakeSec);
       }
 
       if (a.status === 'confirmed' || a.status === 'completed') {
         const form = document.createElement('form');
-        form.className = 'stack-sm';
-        form.style.marginTop = '0.85rem';
+        form.className = 'doc-agenda-form';
         form.noValidate = true;
 
-        // Template chips
-        const tplRow = document.createElement('div');
-        tplRow.className = 'chip-row';
-        const tplLbl = document.createElement('span');
-        tplLbl.className = 'meta-line';
-        tplLbl.style.alignSelf = 'center';
-        tplLbl.textContent = 'Templates:';
-        tplRow.appendChild(tplLbl);
+        // Section: Vitals (labeled inputs with example placeholders)
+        const vitalsSec = document.createElement('div');
+        vitalsSec.className = 'doc-section stack-xs';
+        const vHead = document.createElement('strong');
+        vHead.className = 'doc-section-title';
+        vHead.textContent = 'Vitals';
+        const vitalsGrid = document.createElement('div');
+        vitalsGrid.className = 'vitals-grid';
+        const mkVitalField = (lblText, placeholder, val) => {
+          const wrap = document.createElement('label');
+          wrap.className = 'vital-field';
+          const lbl = document.createElement('span');
+          lbl.className = 'rx-col-label';
+          lbl.textContent = lblText;
+          const inp = Object.assign(document.createElement('input'), {
+            className: 'input',
+            placeholder,
+            value: val || '',
+          });
+          wrap.append(lbl, inp);
+          return { wrap, inp };
+        };
+        const fBp = mkVitalField('Blood pressure', '120/80', a.visit_note?.vitals?.bp);
+        const fPulse = mkVitalField('Pulse (bpm)', '72', a.visit_note?.vitals?.pulse);
+        const fTemp = mkVitalField('Temperature (°F)', '98.6', a.visit_note?.vitals?.temp);
+        const fSpo2 = mkVitalField('SpO₂ (%)', '99', a.visit_note?.vitals?.spo2);
+        const vBp = fBp.inp;
+        const vPulse = fPulse.inp;
+        const vTemp = fTemp.inp;
+        const vSpo2 = fSpo2.inp;
+        vitalsGrid.append(fBp.wrap, fPulse.wrap, fTemp.wrap, fSpo2.wrap);
+        vitalsSec.append(vHead, vitalsGrid);
 
+        // Section: Clinical notes + Use a template dropdown + Diagnosis tags
+        const notesSec = document.createElement('div');
+        notesSec.className = 'doc-section stack-xs';
         const nTop = document.createElement('div');
-        nTop.className = 'list-card-top';
+        nTop.className = 'doc-section-head';
+        const nLeft = document.createElement('div');
+        nLeft.className = 'doc-notes-label-wrap';
         const nLbl = document.createElement('label');
-        nLbl.className = 'meta-line';
-        nLbl.style.fontWeight = '600';
+        nLbl.className = 'doc-section-title';
         nLbl.textContent = 'Clinical notes';
         const draftBadge = document.createElement('span');
         draftBadge.className = 'meta-line';
-        nTop.append(nLbl, draftBadge);
+        nLeft.append(nLbl, draftBadge);
+
+        const tplSelect = document.createElement('select');
+        tplSelect.className = 'template-select';
+        tplSelect.setAttribute('aria-label', 'Use a clinical note template');
+        const defaultOpt = document.createElement('option');
+        defaultOpt.value = '';
+        defaultOpt.textContent = 'Use a template';
+        tplSelect.appendChild(defaultOpt);
+        CLINICAL_TEMPLATES.forEach((tpl, idx) => {
+          const opt = document.createElement('option');
+          opt.value = String(idx);
+          opt.textContent = tpl.name;
+          tplSelect.appendChild(opt);
+        });
+        nTop.append(nLeft, tplSelect);
 
         const savedDraft = (() => {
           try {
@@ -732,6 +766,41 @@ export async function renderDoctorDashboard(container, publicConfig, callbacks, 
             }
           }, 400);
         });
+
+        const diagSet = new Set(
+          Array.isArray(a.visit_note?.diagnosis_tags) ? a.visit_note.diagnosis_tags : []
+        );
+        const diagRow = document.createElement('div');
+        diagRow.className = 'diag-pills-row';
+        const diagPrefix = document.createElement('span');
+        diagPrefix.className = 'diag-prefix';
+        diagPrefix.textContent = 'Add diagnosis:';
+        diagRow.appendChild(diagPrefix);
+        ['Hypertension', 'Palpitations', 'Acute URI', 'Migraine', 'Dermatitis'].forEach((tag) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = `diag-pill ${diagSet.has(tag) ? 'active' : ''}`;
+          btn.textContent = tag;
+          btn.addEventListener('click', () => {
+            if (diagSet.has(tag)) {
+              diagSet.delete(tag);
+              btn.classList.remove('active');
+            } else {
+              diagSet.add(tag);
+              btn.classList.add('active');
+            }
+          });
+          diagRow.appendChild(btn);
+        });
+
+        notesSec.append(nTop, notesInput, notesError, diagRow);
+
+        // Section: Prescription
+        const rxSec = document.createElement('div');
+        rxSec.className = 'doc-section stack-xs';
+        const rxHead = document.createElement('strong');
+        rxHead.className = 'doc-section-title';
+        rxHead.textContent = 'Prescription';
 
         const warningBox = document.createElement('div');
         warningBox.className = 'warning-box hidden';
@@ -795,8 +864,7 @@ export async function renderDoctorDashboard(container, publicConfig, callbacks, 
           dur.value = initial.duration || '';
           const rm = document.createElement('button');
           rm.type = 'button';
-          rm.className = 'btn btn-danger-outline btn-sm';
-          rm.style.minHeight = '42px';
+          rm.className = 'rx-remove-link';
           rm.textContent = 'Remove';
           const entry = { med, dose, freq, dur };
           rm.addEventListener('click', () => {
@@ -833,32 +901,28 @@ export async function renderDoctorDashboard(container, publicConfig, callbacks, 
         }
         refreshDrugWarnings();
 
-        CLINICAL_TEMPLATES.forEach((tpl) => {
-          const btn = document.createElement('button');
-          btn.type = 'button';
-          btn.className = 'symptom-chip';
-          btn.textContent = tpl.name;
-          btn.addEventListener('click', () => {
-            notesInput.value = tpl.notes;
-            rxWrap.replaceChildren();
-            rxRows.length = 0;
-            tpl.rx.forEach(addRxRow);
-            refreshDrugWarnings();
-            draftBadge.textContent = `Applied "${tpl.name}" template`;
-          });
-          tplRow.appendChild(btn);
+        tplSelect.addEventListener('change', () => {
+          const val = tplSelect.value;
+          if (val === '') return;
+          const tpl = CLINICAL_TEMPLATES[Number(val)];
+          if (!tpl) return;
+          notesInput.value = tpl.notes;
+          rxWrap.replaceChildren();
+          rxRows.length = 0;
+          tpl.rx.forEach(addRxRow);
+          refreshDrugWarnings();
+          draftBadge.textContent = `Applied "${tpl.name}" template`;
+          tplSelect.value = '';
         });
 
-        const actions = document.createElement('div');
-        actions.className = 'list-card-top';
-        const leftActs = document.createElement('div');
-        leftActs.className = 'btn-group';
+        const rxLinksRow = document.createElement('div');
+        rxLinksRow.className = 'btn-group';
         const addRxBtn = document.createElement('button');
         addRxBtn.type = 'button';
-        addRxBtn.className = 'btn btn-secondary btn-sm';
+        addRxBtn.className = 'rx-add-link';
         addRxBtn.textContent = '+ Add medicine';
         addRxBtn.addEventListener('click', () => addRxRow());
-        leftActs.appendChild(addRxBtn);
+        rxLinksRow.appendChild(addRxBtn);
 
         if (a.status === 'confirmed') {
           const noShowBtn = document.createElement('button');
@@ -875,77 +939,27 @@ export async function renderDoctorDashboard(container, publicConfig, callbacks, 
               showToast(err.message, 'error');
             }
           });
-          leftActs.appendChild(noShowBtn);
+          rxLinksRow.appendChild(noShowBtn);
         }
 
+        rxSec.append(rxHead, warningBox, rxWrap, rxLinksRow);
+
+        // Card Footer
+        const footer = document.createElement('div');
+        footer.className = 'doc-card-footer';
+        const footNote = document.createElement('span');
+        footNote.className = 'meta-line';
+        footNote.textContent =
+          a.status === 'completed'
+            ? 'This visit is already completed.'
+            : 'Completes visit & notifies patient.';
         const saveBtn = document.createElement('button');
         saveBtn.type = 'submit';
         saveBtn.className = 'btn btn-primary';
-        saveBtn.textContent = 'Save notes & complete';
-        actions.append(leftActs, saveBtn);
+        saveBtn.textContent = a.status === 'completed' ? 'Save changes' : 'Save notes & complete';
+        footer.append(footNote, saveBtn);
 
-        // Vitals & Diagnosis tags
-        const vitalsGrid = document.createElement('div');
-        vitalsGrid.className = 'vitals-grid';
-        const vBp = Object.assign(document.createElement('input'), {
-          className: 'input',
-          placeholder: 'BP (120/80)',
-          value: a.visit_note?.vitals?.bp || '',
-          'aria-label': 'Blood pressure',
-        });
-        const vPulse = Object.assign(document.createElement('input'), {
-          className: 'input',
-          placeholder: 'Pulse (72 bpm)',
-          value: a.visit_note?.vitals?.pulse || '',
-          'aria-label': 'Pulse',
-        });
-        const vTemp = Object.assign(document.createElement('input'), {
-          className: 'input',
-          placeholder: 'Temp (98.6°F)',
-          value: a.visit_note?.vitals?.temp || '',
-          'aria-label': 'Temperature',
-        });
-        const vSpo2 = Object.assign(document.createElement('input'), {
-          className: 'input',
-          placeholder: 'SpO₂ (99%)',
-          value: a.visit_note?.vitals?.spo2 || '',
-          'aria-label': 'SpO2',
-        });
-        vitalsGrid.append(vBp, vPulse, vTemp, vSpo2);
-
-        const diagSet = new Set(
-          Array.isArray(a.visit_note?.diagnosis_tags) ? a.visit_note.diagnosis_tags : []
-        );
-        const diagRow = document.createElement('div');
-        diagRow.className = 'chip-row';
-        ['Hypertension', 'Palpitations', 'Acute URI', 'Migraine', 'Dermatitis'].forEach((tag) => {
-          const btn = document.createElement('button');
-          btn.type = 'button';
-          btn.className = `symptom-chip ${diagSet.has(tag) ? 'active' : ''}`;
-          btn.textContent = tag;
-          btn.addEventListener('click', () => {
-            if (diagSet.has(tag)) {
-              diagSet.delete(tag);
-              btn.classList.remove('active');
-            } else {
-              diagSet.add(tag);
-              btn.classList.add('active');
-            }
-          });
-          diagRow.appendChild(btn);
-        });
-
-        form.append(
-          tplRow,
-          vitalsGrid,
-          diagRow,
-          nTop,
-          notesInput,
-          notesError,
-          warningBox,
-          rxWrap,
-          actions
-        );
+        form.append(vitalsSec, notesSec, rxSec, footer);
         form.addEventListener('submit', async (e) => {
           e.preventDefault();
           const noteText = notesInput.value.trim();
@@ -1012,6 +1026,7 @@ export async function renderDoctorDashboard(container, publicConfig, callbacks, 
         selectedApptId = options.focusAppointmentId;
         options.focusAppointmentId = null;
       }
+      syncOverviewSummary(appointmentsCache);
       syncSidebar(appointmentsCache);
       renderView(appointmentsCache);
       renderRightCol(appointmentsCache);
