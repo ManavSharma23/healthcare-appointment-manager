@@ -8418,3 +8418,131 @@ button:disabled[title] {
     animation: none !important;
   }
 }
+
+/* ============================================================================
+   Super Admin 3 Separate Elevated Section Cards
+   ============================================================================ */
+.sa-subtabs-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.85rem;
+}
+
+.sa-subtab-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding: 0.95rem 1.05rem;
+  border-radius: 14px;
+  border: 2px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  box-shadow: var(--shadow);
+  transition:
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 180ms ease,
+    box-shadow 200ms ease,
+    background-color 180ms ease;
+}
+
+.sa-subtab-card:hover:not(.active) {
+  transform: translateY(-2px);
+  border-color: #f5a524;
+  box-shadow: 0 10px 24px rgba(13, 23, 36, 0.14);
+}
+
+.sa-subtab-card:active {
+  transform: scale(0.985);
+}
+
+.sa-subtab-card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.15rem;
+}
+
+.sa-subtab-card .sa-subtab-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: rgba(245, 165, 36, 0.14);
+  color: #d97706;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition:
+    transform 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 180ms ease;
+}
+
+[data-theme='dark'] .sa-subtab-card .sa-subtab-icon {
+  color: #fbbf24;
+}
+
+.sa-subtab-card:hover .sa-subtab-icon {
+  transform: scale(1.08);
+}
+
+.sa-subtab-status {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 0.2rem 0.52rem;
+  border-radius: 999px;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+}
+
+.sa-subtab-title {
+  font-size: 0.94rem;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.sa-subtab-card .sa-subtab-desc {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.sa-subtab-card.active {
+  background: linear-gradient(135deg, #0d1724 0%, #162336 100%);
+  border-color: #f5a524;
+  color: #ffffff;
+  transform: translateY(-2px);
+  box-shadow: 0 12px 28px rgba(245, 165, 36, 0.22);
+}
+
+.sa-subtab-card.active .sa-subtab-icon {
+  background: #f5a524;
+  color: #0d1724;
+}
+
+.sa-subtab-card.active .sa-subtab-status {
+  background: #f5a524;
+  border-color: #fbbf24;
+  color: #0d1724;
+}
+
+.sa-subtab-card.active .sa-subtab-desc {
+  color: rgba(226, 232, 240, 0.85);
+}
+
+@media (max-width: 860px) {
+  .sa-subtabs-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sa-subtab-card,
+  .sa-subtab-card .sa-subtab-icon {
+    transition: none !important;
+    transform: none !important;
+  }
+}

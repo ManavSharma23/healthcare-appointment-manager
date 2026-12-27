@@ -274,17 +274,12 @@ export async function renderSuperAdminDashboard(container, publicConfig, callbac
   kpiRow.style.marginTop = '1rem';
   container.appendChild(kpiRow);
 
-  // Segmented Command Sub-Tab Dock (prominent Slate + Amber bar with sliding indicator)
+  // 3 Separate Prominent Command Cards (unmistakable & individually styled)
   const subBar = document.createElement('div');
-  subBar.className = 'sa-subtabs-dock';
+  subBar.className = 'sa-subtabs-grid';
   subBar.setAttribute('role', 'tablist');
   subBar.setAttribute('aria-label', 'Super Admin sections');
   subBar.style.marginTop = '1rem';
-
-  const slider = document.createElement('div');
-  slider.className = 'sa-subtab-slider';
-  slider.setAttribute('aria-hidden', 'true');
-  subBar.appendChild(slider);
 
   const subContent = document.createElement('div');
   subContent.className = 'stack-md sa-subtab-panel';
@@ -295,8 +290,8 @@ export async function renderSuperAdminDashboard(container, publicConfig, callbac
     const ns = 'http://www.w3.org/2000/svg';
     const svg = document.createElementNS(ns, 'svg');
     svg.setAttribute('viewBox', '0 0 24 24');
-    svg.setAttribute('width', '18');
-    svg.setAttribute('height', '18');
+    svg.setAttribute('width', '20');
+    svg.setAttribute('height', '20');
     svg.setAttribute('fill', 'none');
     svg.setAttribute('stroke', 'currentColor');
     svg.setAttribute('stroke-width', '2');
@@ -321,8 +316,8 @@ export async function renderSuperAdminDashboard(container, publicConfig, callbac
   };
 
   const subTabs = [
-    ['ops', 'Operations & Kill-Switches', 'Overrides, outbox & config', '1'],
-    ['users', 'Users, Privacy & Sessions', 'Roles, anonymize & revoke', '2'],
+    ['ops', 'Operations & Kill-Switches', 'Live overrides, outbox & config', '1'],
+    ['users', 'Users, Privacy & Sessions', 'Roles, anonymize & session kill', '2'],
     ['security', 'Security & Audit Trail', 'Alerts, audit logs & CSV', '3'],
   ];
 
@@ -331,54 +326,51 @@ export async function renderSuperAdminDashboard(container, publicConfig, callbac
     subTabs.findIndex(([id]) => id === activeSubTab)
   );
 
-  const syncSliderToActive = () => {
-    const activeBtn = subBar.querySelector('.sa-subtab-btn.active');
-    if (!activeBtn) return;
-    slider.style.width = `${activeBtn.offsetWidth}px`;
-    slider.style.height = `${activeBtn.offsetHeight}px`;
-    slider.style.transform = `translate3d(${activeBtn.offsetLeft}px, ${activeBtn.offsetTop - 6}px, 0)`;
-  };
-
   const tabBtns = [];
   subTabs.forEach(([id, label, desc, kbd], idx) => {
     const b = document.createElement('button');
     b.type = 'button';
     const isSelected = activeSubTab === id;
-    b.className = `sa-subtab-btn ${isSelected ? 'active' : ''}`;
+    b.className = `sa-subtab-card ${isSelected ? 'active' : ''}`;
     b.setAttribute('role', 'tab');
     b.setAttribute('aria-selected', String(isSelected));
     b.dataset.subtab = id;
+
+    const topRow = document.createElement('div');
+    topRow.className = 'sa-subtab-card-top';
 
     const iconWrap = document.createElement('span');
     iconWrap.className = 'sa-subtab-icon';
     iconWrap.appendChild(makeTabSvg(id));
 
-    const textWrap = document.createElement('span');
-    textWrap.className = 'sa-subtab-text';
+    const pillEl = document.createElement('span');
+    pillEl.className = 'sa-subtab-status';
+    pillEl.textContent = isSelected ? 'ACTIVE' : `Key ${kbd}`;
+
+    topRow.append(iconWrap, pillEl);
+
     const titleEl = document.createElement('strong');
+    titleEl.className = 'sa-subtab-title';
     titleEl.textContent = label;
+
     const descEl = document.createElement('span');
     descEl.className = 'sa-subtab-desc';
     descEl.textContent = desc;
-    textWrap.append(titleEl, descEl);
 
-    const kbdEl = document.createElement('span');
-    kbdEl.className = 'sa-subtab-kbd';
-    kbdEl.textContent = kbd;
-
-    b.append(iconWrap, textWrap, kbdEl);
+    b.append(topRow, titleEl, descEl);
 
     b.addEventListener('click', () => {
       if (activeSubTab === id) return;
       const dir = idx > prevTabIdx ? 'right' : 'left';
       prevTabIdx = idx;
       activeSubTab = id;
-      tabBtns.forEach((btn) => {
+      tabBtns.forEach((btn, bIdx) => {
         const active = btn === b;
         btn.classList.toggle('active', active);
         btn.setAttribute('aria-selected', String(active));
+        const st = btn.querySelector('.sa-subtab-status');
+        if (st) st.textContent = active ? 'ACTIVE' : `Key ${subTabs[bIdx][3]}`;
       });
-      syncSliderToActive();
       renderActiveSubTab(dir);
     });
 
@@ -387,8 +379,6 @@ export async function renderSuperAdminDashboard(container, publicConfig, callbac
   });
 
   container.append(subBar, subContent);
-  requestAnimationFrame(() => requestAnimationFrame(syncSliderToActive));
-  window.addEventListener('resize', syncSliderToActive, { passive: true });
 
   const onSubTabKey = (e) => {
     if (!document.contains(subBar)) {
