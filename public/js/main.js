@@ -326,7 +326,7 @@ function renderAppShell(initialTab) {
       user.role === 'doctor'
         ? 'Search patients, visits, prescriptions...'
         : user.role === 'admin'
-          ? 'Search clinicians, audit logs, sessions...'
+          ? 'Search doctors, leave, notifications...'
           : 'Search doctors, visits, prescriptions...';
   }
 

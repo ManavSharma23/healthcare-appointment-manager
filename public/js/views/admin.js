@@ -15,8 +15,8 @@ let selectedDoctorIds = new Set();
 
 export function renderAdminSidebarExtras(container, overview) {
   container.replaceChildren();
-  const card = document.createElement('div');
-  card.className = 'sidebar-card';
+  const block = document.createElement('div');
+  block.className = 'sidebar-meta-block';
   const eye = document.createElement('span');
   eye.className = 'sidebar-card-eyebrow';
   eye.textContent = 'System';
@@ -27,8 +27,8 @@ export function renderAdminSidebarExtras(container, overview) {
   sub.className = 'sidebar-card-sub';
   const pending = overview?.outboxPending ?? 0;
   sub.textContent = `${pending} outbox message${pending === 1 ? '' : 's'} pending`;
-  card.append(eye, status, sub);
-  container.appendChild(card);
+  block.append(eye, status, sub);
+  container.appendChild(block);
 }
 
 function showTypedDeleteModal(doctor) {
@@ -200,7 +200,7 @@ export async function renderAdminDashboard(container, callbacks) {
 
   // Header
   const header = document.createElement('header');
-  header.className = 'greeting-row';
+  header.className = 'greeting-row greeting-row-clean';
   const hLeft = document.createElement('div');
   const h1 = document.createElement('h1');
   h1.className = 'greeting-title';
@@ -209,31 +209,32 @@ export async function renderAdminDashboard(container, callbacks) {
   sub.className = 'greeting-sub';
   sub.textContent = 'Manage clinicians, leave and notifications.';
   hLeft.append(h1, sub);
-  const searchPill = document.createElement('button');
-  searchPill.type = 'button';
-  searchPill.className = 'search-pill-btn';
-  searchPill.textContent = 'Search · Ctrl K';
-  searchPill.addEventListener('click', () => callbacks?.onOpenSearch?.());
-  header.append(hLeft, searchPill);
+  header.append(hLeft);
   container.appendChild(header);
 
-  // 6 Summary KPIs
+  // Unified 6 Summary KPI Strip (amber accent only when Active holds / Failed notifications > 0)
   const kpiRow = document.createElement('div');
-  kpiRow.className = 'admin-kpi-row';
+  kpiRow.className = 'sa-health-strip admin-kpi-strip';
   const kpiDefs = [
     ['Active doctors', overview?.activeDoctors ?? 0, false],
     ['Appointments', overview?.appointments ?? 0, false],
     ['On leave today', overview?.onLeaveToday ?? 0, false],
-    ['Active holds', overview?.activeHolds ?? 0, true],
-    ['Failed notifications', overview?.failedNotifications ?? 0, false],
-    ['Specialisations', overview?.specialisations ?? 0, false],
+    ['Active holds', overview?.activeHolds ?? 0, (overview?.activeHolds ?? 0) > 0],
+    [
+      'Failed notifications',
+      overview?.failedNotifications ?? 0,
+      (overview?.failedNotifications ?? 0) > 0,
+    ],
+    ['Specialities', overview?.specialisations ?? 0, false],
   ];
   kpiDefs.forEach(([lbl, val, accent]) => {
     const c = document.createElement('div');
-    c.className = `admin-kpi ${accent ? 'amber-top' : ''}`;
+    c.className = `sa-health-item ${accent ? 'amber-top' : ''}`;
     const s = document.createElement('span');
+    s.className = 'sa-health-label';
     s.textContent = lbl;
     const v = document.createElement('strong');
+    v.className = 'sa-health-val';
     animateCountUp(v, val);
     c.append(s, v);
     kpiRow.appendChild(c);
@@ -332,15 +333,15 @@ export async function renderAdminDashboard(container, callbacks) {
   tableWrap.className = 'dense-table-wrap';
   rosterCard.append(rTop, bulkBar, tableWrap);
 
-  // --- LEFT 2: Provision Doctor Account ---
+  // --- LEFT 2: Add a doctor (compact form) ---
   const provCard = document.createElement('section');
   provCard.className = 'card stack-sm';
   const provTitle = document.createElement('h2');
-  provTitle.textContent = 'Provision doctor account';
+  provTitle.textContent = 'Add a doctor';
   const provForm = document.createElement('form');
   provForm.className = 'stack-sm';
   const provGrid = document.createElement('div');
-  provGrid.className = 'provision-grid';
+  provGrid.className = 'provision-grid provision-grid-compact';
 
   const mkProv = (lbl, el) => {
     const w = document.createElement('label');
@@ -394,6 +395,9 @@ export async function renderAdminDashboard(container, callbacks) {
     max: 120,
     value: '30',
   });
+  const pSpacer = document.createElement('div');
+  pSpacer.className = 'provision-spacer';
+  pSpacer.setAttribute('aria-hidden', 'true');
   const pHours = Object.assign(document.createElement('input'), {
     className: 'input',
     value: '09:00–17:00',
@@ -404,41 +408,51 @@ export async function renderAdminDashboard(container, callbacks) {
     value: '13:00–14:00',
     placeholder: '13:00-14:00',
   });
+  const submitCell = document.createElement('div');
+  submitCell.className = 'provision-submit-cell';
+  const createBtn = Object.assign(document.createElement('button'), {
+    type: 'submit',
+    className: 'btn btn-primary btn-block',
+    textContent: 'Create doctor',
+  });
+  submitCell.appendChild(createBtn);
 
   provGrid.append(
     mkProv('Full name', pName),
     mkProv('Email', pEmail),
     mkProv('Password', pPass),
-    mkProv('Specialisation', pSpec),
+    mkProv('Speciality', pSpec),
     mkProv('Slot length (min)', pDur),
+    pSpacer,
     mkProv('Working hours', pHours),
-    mkProv('Break', pBreak)
+    mkProv('Break', pBreak),
+    submitCell
   );
-  const provFoot = document.createElement('div');
-  provFoot.style.display = 'flex';
-  provFoot.style.justifyContent = 'flex-end';
-  const createBtn = Object.assign(document.createElement('button'), {
-    type: 'submit',
-    className: 'btn btn-primary',
-    textContent: 'Create doctor',
-  });
-  provFoot.appendChild(createBtn);
-  provForm.append(provGrid, provFoot);
+  provForm.append(provGrid);
   provCard.append(provTitle, provForm);
 
   leftCol.append(rosterCard, provCard);
 
-  // --- RIGHT 1: Schedule Leave with Live Preview ---
+  // --- RIGHT 1: Schedule Leave with Explicit Labels & Inline Preview ---
   const leaveCard = document.createElement('section');
   leaveCard.className = 'card stack-sm';
   const lTitle = document.createElement('h2');
   lTitle.textContent = 'Schedule leave';
   const leaveForm = document.createElement('form');
   leaveForm.className = 'stack-xs';
+
+  const mkLeaveField = (lbl, el) => {
+    const w = document.createElement('label');
+    w.className = 'stack-xs';
+    const s = document.createElement('span');
+    s.className = 'rx-col-label';
+    s.textContent = lbl;
+    w.append(s, el);
+    return w;
+  };
   const leaveDocSelect = document.createElement('select');
   leaveDocSelect.className = 'input';
   leaveDocSelect.required = true;
-  leaveDocSelect.setAttribute('aria-label', 'Select doctor');
   const leaveDate = Object.assign(document.createElement('input'), {
     type: 'date',
     className: 'input',
@@ -447,38 +461,48 @@ export async function renderAdminDashboard(container, callbacks) {
   });
   const leaveReason = Object.assign(document.createElement('input'), {
     className: 'input',
-    placeholder: 'Reason (optional)',
+    placeholder: 'Add a reason',
   });
   const previewBox = document.createElement('div');
-  previewBox.className = 'leave-preview-box leave-preview-ok';
-  previewBox.textContent = 'Preview: checking affected appointments...';
+  previewBox.className = 'leave-preview-inline ok';
+  previewBox.textContent = 'Checking affected appointments...';
   const leaveBtn = Object.assign(document.createElement('button'), {
     type: 'submit',
     className: 'btn btn-primary btn-block',
     textContent: 'Set leave',
   });
-  leaveForm.append(leaveDocSelect, leaveDate, leaveReason, previewBox, leaveBtn);
+  leaveForm.append(
+    mkLeaveField('Doctor', leaveDocSelect),
+    mkLeaveField('Date', leaveDate),
+    mkLeaveField('Reason (optional)', leaveReason),
+    previewBox,
+    leaveBtn
+  );
   leaveCard.append(lTitle, leaveForm);
 
-  // --- RIGHT 2: Leave Calendar ---
-  const calCard = document.createElement('section');
-  calCard.className = 'card stack-xs';
+  // --- RIGHT 2: Combined Leave calendar & Notification queue Card ---
+  const opsSideCard = document.createElement('section');
+  opsSideCard.className = 'card stack-md';
+
+  const calSec = document.createElement('div');
+  calSec.className = 'stack-xs';
   const calTitle = document.createElement('h3');
   calTitle.textContent = 'Leave calendar';
   const calList = document.createElement('div');
   calList.className = 'stack-xs';
-  calCard.append(calTitle, calList);
+  calSec.append(calTitle, calList);
 
-  // --- RIGHT 3: Notification Queue ---
-  const dlqCard = document.createElement('section');
-  dlqCard.className = 'card stack-xs';
+  const dlqSec = document.createElement('div');
+  dlqSec.className = 'insights-panel-divider stack-xs';
   const dlqTitle = document.createElement('h3');
   dlqTitle.textContent = 'Notification queue';
   const dlqList = document.createElement('div');
   dlqList.className = 'stack-xs';
-  dlqCard.append(dlqTitle, dlqList);
+  dlqSec.append(dlqTitle, dlqList);
 
-  rightCol.append(leaveCard, calCard, dlqCard);
+  opsSideCard.append(calSec, dlqSec);
+
+  rightCol.append(leaveCard, opsSideCard);
   grid.append(leftCol, rightCol);
   container.appendChild(grid);
 
@@ -527,7 +551,7 @@ export async function renderAdminDashboard(container, callbacks) {
     table.className = 'dense-table';
     const thead = document.createElement('thead');
     const hRow = document.createElement('tr');
-    ['', 'Doctor', 'Specialisation', 'Appts', 'Status', 'Actions'].forEach((lbl) => {
+    ['', 'Doctor', 'Speciality', 'Appointments', 'Status', 'Actions'].forEach((lbl) => {
       const th = document.createElement('th');
       th.textContent = lbl;
       hRow.appendChild(th);
@@ -575,24 +599,27 @@ export async function renderAdminDashboard(container, callbacks) {
         tdAppts.textContent = String(doc.appointment_count);
 
         const tdStatus = document.createElement('td');
-        const pill = document.createElement('span');
-        pill.className = `status-dot-pill ${doc.is_active ? 'dot-active' : 'dot-inactive'}`;
-        pill.textContent = doc.is_active ? 'Active' : 'Inactive';
-        tdStatus.appendChild(pill);
+        const statusInline = document.createElement('span');
+        statusInline.className = `roster-status-inline ${doc.is_active ? 'dot-active' : 'dot-inactive'}`;
+        const stDot = document.createElement('span');
+        stDot.className = 'status-dot-inline';
+        stDot.setAttribute('aria-hidden', 'true');
+        statusInline.append(stDot, document.createTextNode(doc.is_active ? 'Active' : 'Inactive'));
+        tdStatus.appendChild(statusInline);
 
         const tdAct = document.createElement('td');
         const grp = document.createElement('div');
-        grp.className = 'btn-group';
+        grp.className = 'roster-actions-row';
         const editBtn = Object.assign(document.createElement('button'), {
           type: 'button',
-          className: 'btn btn-secondary btn-sm',
+          className: 'roster-action-link',
           textContent: 'Edit',
         });
         editBtn.addEventListener('click', () => openEditDoctorDrawer(doc, refreshAll));
 
         const toggleBtn = Object.assign(document.createElement('button'), {
           type: 'button',
-          className: 'btn btn-secondary btn-sm',
+          className: 'roster-action-link',
           textContent: doc.is_active ? 'Deactivate' : 'Reactivate',
         });
         toggleBtn.addEventListener('click', async () => {
@@ -612,7 +639,7 @@ export async function renderAdminDashboard(container, callbacks) {
         if (doc.appointment_count === 0) {
           const delBtn = Object.assign(document.createElement('button'), {
             type: 'button',
-            className: 'btn btn-danger-outline btn-sm',
+            className: 'roster-action-link danger',
             textContent: 'Delete',
           });
           delBtn.addEventListener('click', async () => {
@@ -645,12 +672,21 @@ export async function renderAdminDashboard(container, callbacks) {
       const data = await apiFetch(
         `/admin/doctors/${leaveDocSelect.value}/leave-preview?date=${encodeURIComponent(leaveDate.value)}`
       );
+      previewBox.replaceChildren();
+      const dot = document.createElement('span');
+      dot.className = 'status-dot-inline';
+      dot.setAttribute('aria-hidden', 'true');
       if (data.affectedCount === 0) {
-        previewBox.className = 'leave-preview-box leave-preview-ok';
-        previewBox.textContent = 'Preview: 0 appointments affected';
+        previewBox.className = 'leave-preview-inline ok';
+        previewBox.append(dot, document.createTextNode('0 appointments affected'));
       } else {
-        previewBox.className = 'leave-preview-box leave-preview-warn';
-        previewBox.textContent = `Preview: ${data.affectedCount} appointment(s) will be cancelled and notified`;
+        previewBox.className = 'leave-preview-inline warn';
+        previewBox.append(
+          dot,
+          document.createTextNode(
+            `${data.affectedCount} appointment(s) will be cancelled and notified`
+          )
+        );
       }
     } catch {
       previewBox.textContent = 'Preview unavailable';
@@ -689,16 +725,19 @@ export async function renderAdminDashboard(container, callbacks) {
       const data = await apiFetch('/admin/notifications/failed');
       const rows = data.failedNotifications || [];
       if (!rows.length) {
-        const line = document.createElement('div');
-        line.className = 'list-card-top';
-        const pill = document.createElement('span');
-        pill.className = 'status-dot-pill dot-active';
-        pill.textContent = 'Healthy';
-        const txt = document.createElement('span');
-        txt.className = 'meta-line';
+        const queueWrap = document.createElement('div');
+        queueWrap.className = 'stack-xs';
+        const statusLine = document.createElement('span');
+        statusLine.className = 'roster-status-inline dot-active';
+        const dot = document.createElement('span');
+        dot.className = 'status-dot-inline';
+        dot.setAttribute('aria-hidden', 'true');
+        statusLine.append(dot, document.createTextNode('Healthy'));
+        const txt = document.createElement('p');
+        txt.className = 'muted';
         txt.textContent = 'No failed or dead-letter messages.';
-        line.append(pill, txt);
-        dlqList.appendChild(line);
+        queueWrap.append(statusLine, txt);
+        dlqList.appendChild(queueWrap);
         return;
       }
       rows.forEach((n) => {

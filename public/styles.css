@@ -9883,6 +9883,113 @@ button:disabled[title] {
   }
 }
 
+/* ============================================================================
+   Admin Console Clean Redesign (Text Actions, Compact Add Doctor, Inline Status)
+   ============================================================================ */
+.admin-kpi-strip {
+  margin-top: 0.15rem;
+}
+
+.roster-status-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.8rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.roster-status-inline.dot-active {
+  background: transparent;
+  color: #15803d;
+}
+
+[data-theme='dark'] .roster-status-inline.dot-active {
+  color: #4ade80;
+}
+
+.roster-status-inline.dot-inactive {
+  background: transparent;
+  color: var(--text-muted);
+}
+
+.roster-actions-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.85rem;
+  flex-wrap: wrap;
+}
+
+.roster-action-link {
+  border: none;
+  background: transparent;
+  padding: 0.15rem 0;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: opacity 140ms ease;
+}
+
+.roster-action-link:hover {
+  opacity: 0.72;
+  text-decoration: underline;
+}
+
+.roster-action-link.danger {
+  color: var(--danger);
+}
+
+.provision-grid-compact {
+  gap: 0.65rem 0.75rem;
+  align-items: end;
+}
+
+.provision-grid-compact .input {
+  min-height: 38px;
+}
+
+.provision-submit-cell {
+  display: flex;
+  align-items: flex-end;
+}
+
+.provision-submit-cell .btn {
+  min-height: 38px;
+}
+
+.leave-preview-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.42rem;
+  padding: 0.25rem 0 0.15rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.leave-preview-inline.ok {
+  color: #15803d;
+}
+
+[data-theme='dark'] .leave-preview-inline.ok {
+  color: #4ade80;
+}
+
+.leave-preview-inline.warn {
+  color: #b45309;
+}
+
+[data-theme='dark'] .leave-preview-inline.warn {
+  color: #fbbf24;
+}
+
+@media (max-width: 900px) {
+  .provision-spacer {
+    display: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .sa-subtab-card,
   .sa-subtab-card .sa-subtab-icon,
