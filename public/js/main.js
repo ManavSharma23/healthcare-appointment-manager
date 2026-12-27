@@ -692,21 +692,22 @@ async function init() {
 
   const params = new URLSearchParams(window.location.search);
   const requestedRole = params.get('role');
+  const requestedTab = params.get('tab');
   const validRole = ['patient', 'doctor', 'admin'].includes(requestedRole) ? requestedRole : null;
 
   if (publicConfig?.demoMode && validRole) {
-    await enterDemoRole(validRole);
+    await enterDemoRole(validRole, null, requestedTab);
     return;
   }
 
   const restored = await restoreSession();
   if (restored) {
-    renderAppShell();
+    renderAppShell(requestedTab);
     return;
   }
 
   if (publicConfig?.demoMode) {
-    await enterDemoRole('patient');
+    await enterDemoRole('patient', null, requestedTab);
     return;
   }
 

@@ -274,35 +274,136 @@ export async function renderSuperAdminDashboard(container, publicConfig, callbac
   kpiRow.style.marginTop = '1rem';
   container.appendChild(kpiRow);
 
-  // Sub-tab bar
+  // Segmented Command Sub-Tab Dock (prominent Slate + Amber bar with sliding indicator)
   const subBar = document.createElement('div');
-  subBar.className = 'pill-filter-row';
+  subBar.className = 'sa-subtabs-dock';
+  subBar.setAttribute('role', 'tablist');
+  subBar.setAttribute('aria-label', 'Super Admin sections');
   subBar.style.marginTop = '1rem';
+
+  const slider = document.createElement('div');
+  slider.className = 'sa-subtab-slider';
+  slider.setAttribute('aria-hidden', 'true');
+  subBar.appendChild(slider);
+
   const subContent = document.createElement('div');
-  subContent.className = 'stack-md';
+  subContent.className = 'stack-md sa-subtab-panel';
+  subContent.setAttribute('role', 'tabpanel');
   subContent.style.marginTop = '1rem';
 
+  const makeTabSvg = (kind) => {
+    const ns = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('width', '18');
+    svg.setAttribute('height', '18');
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('stroke', 'currentColor');
+    svg.setAttribute('stroke-width', '2');
+    svg.setAttribute('stroke-linecap', 'round');
+    svg.setAttribute('stroke-linejoin', 'round');
+    svg.setAttribute('aria-hidden', 'true');
+    const path = document.createElementNS(ns, 'path');
+    if (kind === 'ops') {
+      path.setAttribute('d', 'M13 2L3 14h9l-1 8 10-12h-9l1-8z');
+    } else if (kind === 'users') {
+      path.setAttribute('d', 'M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2');
+      const circle = document.createElementNS(ns, 'circle');
+      circle.setAttribute('cx', '9');
+      circle.setAttribute('cy', '7');
+      circle.setAttribute('r', '4');
+      svg.appendChild(circle);
+    } else {
+      path.setAttribute('d', 'M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z');
+    }
+    svg.appendChild(path);
+    return svg;
+  };
+
   const subTabs = [
-    ['ops', 'Operations & Kill-Switches'],
-    ['users', 'Users, GDPR & Sessions'],
-    ['security', 'Security & Audit Trail'],
+    ['ops', 'Operations & Kill-Switches', 'Overrides, outbox & config', '1'],
+    ['users', 'Users, Privacy & Sessions', 'Roles, anonymize & revoke', '2'],
+    ['security', 'Security & Audit Trail', 'Alerts, audit logs & CSV', '3'],
   ];
-  subTabs.forEach(([id, label]) => {
+
+  let prevTabIdx = Math.max(
+    0,
+    subTabs.findIndex(([id]) => id === activeSubTab)
+  );
+
+  const syncSliderToActive = () => {
+    const activeBtn = subBar.querySelector('.sa-subtab-btn.active');
+    if (!activeBtn) return;
+    slider.style.width = `${activeBtn.offsetWidth}px`;
+    slider.style.height = `${activeBtn.offsetHeight}px`;
+    slider.style.transform = `translate3d(${activeBtn.offsetLeft}px, ${activeBtn.offsetTop - 6}px, 0)`;
+  };
+
+  const tabBtns = [];
+  subTabs.forEach(([id, label, desc, kbd], idx) => {
     const b = document.createElement('button');
     b.type = 'button';
-    b.className = `pill-filter ${activeSubTab === id ? 'active' : ''}`;
-    b.textContent = label;
+    const isSelected = activeSubTab === id;
+    b.className = `sa-subtab-btn ${isSelected ? 'active' : ''}`;
+    b.setAttribute('role', 'tab');
+    b.setAttribute('aria-selected', String(isSelected));
+    b.dataset.subtab = id;
+
+    const iconWrap = document.createElement('span');
+    iconWrap.className = 'sa-subtab-icon';
+    iconWrap.appendChild(makeTabSvg(id));
+
+    const textWrap = document.createElement('span');
+    textWrap.className = 'sa-subtab-text';
+    const titleEl = document.createElement('strong');
+    titleEl.textContent = label;
+    const descEl = document.createElement('span');
+    descEl.className = 'sa-subtab-desc';
+    descEl.textContent = desc;
+    textWrap.append(titleEl, descEl);
+
+    const kbdEl = document.createElement('span');
+    kbdEl.className = 'sa-subtab-kbd';
+    kbdEl.textContent = kbd;
+
+    b.append(iconWrap, textWrap, kbdEl);
+
     b.addEventListener('click', () => {
+      if (activeSubTab === id) return;
+      const dir = idx > prevTabIdx ? 'right' : 'left';
+      prevTabIdx = idx;
       activeSubTab = id;
-      subBar
-        .querySelectorAll('.pill-filter')
-        .forEach((btn) => btn.classList.toggle('active', btn === b));
-      renderActiveSubTab();
+      tabBtns.forEach((btn) => {
+        const active = btn === b;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-selected', String(active));
+      });
+      syncSliderToActive();
+      renderActiveSubTab(dir);
     });
+
+    tabBtns.push(b);
     subBar.appendChild(b);
   });
 
   container.append(subBar, subContent);
+  requestAnimationFrame(() => requestAnimationFrame(syncSliderToActive));
+  window.addEventListener('resize', syncSliderToActive, { passive: true });
+
+  const onSubTabKey = (e) => {
+    if (!document.contains(subBar)) {
+      window.removeEventListener('keydown', onSubTabKey);
+      return;
+    }
+    const tag = document.activeElement?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const idx = ['1', '2', '3'].indexOf(e.key);
+    if (idx >= 0 && tabBtns[idx]) {
+      tabBtns[idx].click();
+    }
+  };
+  window.addEventListener('keydown', onSubTabKey);
 
   async function loadOverview() {
     const data = await apiFetch('/superadmin/overview', { useSuperAdmin: true });
@@ -1091,11 +1192,22 @@ export async function renderSuperAdminDashboard(container, publicConfig, callbac
     subContent.append(alertCard, auditCard);
   }
 
-  async function renderActiveSubTab() {
+  async function renderActiveSubTab(direction = 'none') {
+    subContent.classList.remove('sa-slide-right', 'sa-slide-left');
+    void subContent.offsetWidth;
+    if (direction === 'right') subContent.classList.add('sa-slide-right');
+    else if (direction === 'left') subContent.classList.add('sa-slide-left');
+
     try {
       if (activeSubTab === 'ops') await renderOpsTab();
       else if (activeSubTab === 'users') await renderUsersTab();
       else await renderSecurityTab();
+
+      // Stagger cards cleanly on tab switch
+      subContent.querySelectorAll('.card').forEach((card, i) => {
+        card.style.setProperty('--sa-stagger', String(Math.min(i, 6)));
+        card.classList.add('sa-card-reveal');
+      });
     } catch (err) {
       if (err.status === 401 || err.status === 403) {
         stopCountdown();
